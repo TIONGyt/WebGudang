@@ -1,0 +1,186 @@
+<% if (user) { %>
+  <%- include('../partials/gudang-header', { title: 'Dashboard Publik', nav, user, tahun, years, flashSuccess, flashError }) %>
+<% } else { %>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Dashboard Publik — WebGudang</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <header class="auth-topbar" style="position:sticky;top:0;z-index:20">
+    <a class="brand-mark" href="/">WebGudang</a>
+    <div class="topbar-right">
+      <a class="btn btn-sm" href="/">Masuk</a>
+    </div>
+  </header>
+  <main class="app-content">
+<% } %>
+
+<div class="page-head">
+  <div>
+    <h1>Dashboard Publik Gudang</h1>
+    <div class="page-sub">Ringkasan baca-saja rencana kerja dan realisasi tahun <%= data.tahun %> · Periode <%= fmtDate(data.from) %> s/d <%= fmtDate(data.to) %></div>
+  </div>
+</div>
+
+<div class="surface">
+  <form method="get" class="filter-bar" style="border-bottom:0;padding-bottom:0;margin-bottom:0">
+    <div class="field">
+      <label for="pubYear">Tahun</label>
+      <select id="pubYear" name="tahun">
+        <% years.forEach(function(y) { %>
+          <option value="<%= y %>" <%= Number(data.tahun) === Number(y) ? 'selected' : '' %>><%= y %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="pubFrom">Dari Tanggal</label>
+      <input id="pubFrom" type="date" name="from" value="<%= data.from %>">
+    </div>
+    <div class="field">
+      <label for="pubTo">Sampai Tanggal</label>
+      <input id="pubTo" type="date" name="to" value="<%= data.to %>">
+    </div>
+    <button class="btn" type="submit">Terapkan Filter</button>
+  </form>
+</div>
+
+<div class="kpi-strip">
+  <div class="kpi-item">
+    <div class="kpi-label">Total RKT</div>
+    <div class="kpi-value"><%= fmtQty(data.totals.rkt) %></div>
+    <div class="kpi-meta"><%= fmtNum(data.totals.blok_total) %> blok direncanakan</div>
+  </div>
+  <div class="kpi-item">
+    <div class="kpi-label">Total Tabur</div>
+    <div class="kpi-value"><%= fmtQty(data.totals.tabur) %></div>
+    <div class="kpi-meta">Target operasional</div>
+  </div>
+  <div class="kpi-item">
+    <div class="kpi-label">Realisasi Qty UNE</div>
+    <div class="kpi-value"><%= fmtQty(data.totals.qty_une) %></div>
+    <div class="kpi-meta"><%= data.totals.pct_rkt.toFixed(1) %>% RKT · <%= data.totals.pct_tabur.toFixed(1) %>% Tabur</div>
+    <div class="progress-track"><div class="progress-fill is-success" style="width:<%= Math.min(100, data.totals.pct_rkt).toFixed(1) %>%"></div></div>
+  </div>
+  <div class="kpi-item">
+    <div class="kpi-label">Blok Terealisasi</div>
+    <div class="kpi-value"><%= fmtNum(data.totals.blok_realized) %> / <%= fmtNum(data.totals.blok_total) %></div>
+    <div class="kpi-meta">Tahun operasional <%= data.tahun %></div>
+  </div>
+</div>
+
+<div class="surface">
+  <div class="section-bar">
+    <h2>Progress Rencana Kerja &amp; Divisi</h2>
+    <div class="meta-inline">
+      <span>Biru: RKT</span>
+      <span>·</span>
+      <span>Kuning: Tabur</span>
+      <span>·</span>
+      <span>Hijau: Realisasi</span>
+    </div>
+  </div>
+
+  <% if (!data.presentations.length) { %>
+    <p class="text-muted">Belum ada rencana kerja aktif untuk tahun <%= data.tahun %>.</p>
+  <% } %>
+
+  <% data.presentations.forEach(function(plan) { %>
+    <div style="padding:1rem 0;border-top:1px solid var(--border)">
+      <div class="section-bar" style="margin-bottom:0.5rem">
+        <div>
+          <strong><%= plan.nama %></strong>
+          <span class="text-muted"> · <%= plan.material_nama %></span>
+        </div>
+        <div class="meta-inline">
+          <span>Doc: <%= plan.doc_header || '-' %></span>
+          <span>·</span>
+          <span>Blok: <%= plan.blok_realized %>/<%= plan.blok_total %></span>
+          <span>·</span>
+          <span>Capaian: <strong><%= plan.pct_rkt.toFixed(1) %>%</strong></span>
+        </div>
+      </div>
+
+      <div class="division-grid">
+        <% plan.divisions.forEach(function(d) {
+             const maxVal = Math.max(d.rkt, d.tabur, d.qty_une, 1);
+        %>
+          <div class="division-row">
+            <div style="display:flex;justify-content:space-between;gap:0.5rem;font-size:0.82rem;font-weight:600">
+              <span><%= d.barea_nama %></span>
+              <span class="text-muted"><%= d.blok_realized %>/<%= d.blok_total %> blok · <%= d.pct_rkt.toFixed(1) %>%</span>
+            </div>
+            <div class="bar-line">
+              <span class="text-muted">RKT</span>
+              <div class="progress-track"><div class="progress-fill" style="width:<%= Math.min(100, (d.rkt / maxVal) * 100).toFixed(1) %>%"></div></div>
+              <span class="num"><%= fmtQty(d.rkt) %></span>
+            </div>
+            <div class="bar-line">
+              <span class="text-muted">Tabur</span>
+              <div class="progress-track"><div class="progress-fill is-warning" style="width:<%= Math.min(100, (d.tabur / maxVal) * 100).toFixed(1) %>%"></div></div>
+              <span class="num"><%= fmtQty(d.tabur) %></span>
+            </div>
+            <div class="bar-line">
+              <span class="text-muted">Realisasi</span>
+              <div class="progress-track"><div class="progress-fill is-success" style="width:<%= Math.min(100, (d.qty_une / maxVal) * 100).toFixed(1) %>%"></div></div>
+              <span class="num"><%= fmtQty(d.qty_une) %></span>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<div class="surface">
+  <div class="section-bar">
+    <h2>Riwayat Realisasi Terbaru</h2>
+    <span class="text-muted"><%= fmtNum(data.recentRealisasi.length) %> catatan terbaru</span>
+  </div>
+  <% if (!data.recentRealisasi.length) { %>
+    <p class="text-muted">Belum ada catatan realisasi pada periode ini.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Rencana</th>
+            <th>BArea / Divisi</th>
+            <th>Blok</th>
+            <th>Material</th>
+            <th class="num">Qty UNE</th>
+            <th>SPK</th>
+            <th>MIGO</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% data.recentRealisasi.forEach(function(r) { %>
+            <tr>
+              <td class="mono"><%= fmtDate(r.tanggal) %></td>
+              <td><strong><%= r.rencana_nama || '-' %></strong></td>
+              <td><%= r.barea_nama %></td>
+              <td class="mono"><%= r.blok_kode %></td>
+              <td><%= r.material_nama %></td>
+              <td class="num"><strong><%= fmtQty(r.qty_une) %></strong> <%= r.satuan %></td>
+              <td class="mono"><%= r.spk || '-' %></td>
+              <td class="mono"><%= r.migo || '-' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<% if (user) { %>
+  <%- include('../partials/gudang-footer') %>
+<% } else { %>
+  </main>
+</body>
+</html>
+<% } %>

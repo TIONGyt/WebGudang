@@ -1,0 +1,5 @@
+{
+  "name": "Sistem Manajemen Gudang & Departemen",
+  "description": "Aplikasi web manajemen gudang, rencana kerja, realisasi pekerjaan, stok material, pergerakan barang, tracking aktivitas, master pengguna, dan HRD.",
+  "requestFramePermissions": []
+}

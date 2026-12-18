@@ -1,0 +1,33 @@
+    </main>
+
+    <footer class="app-footer">
+      <span>WebGudang · Sistem Manajemen Gudang</span>
+      <span>Tema otomatis mengikuti sistem perangkat</span>
+    </footer>
+  </div>
+</div>
+
+<script>
+(function () {
+  var sidebar = document.getElementById('appSidebar');
+  var backdrop = document.getElementById('sidebarBackdrop');
+  var openBtn = document.getElementById('menuToggle');
+  var closeBtn = document.getElementById('sidebarClose');
+
+  function setOpen(open) {
+    if (!sidebar || !backdrop) return;
+    sidebar.classList.toggle('is-open', open);
+    backdrop.classList.toggle('is-open', open);
+    if (openBtn) openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  if (openBtn) openBtn.addEventListener('click', function () { setOpen(true); });
+  if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
+  if (backdrop) backdrop.addEventListener('click', function () { setOpen(false); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') setOpen(false);
+  });
+})();
+</script>
+</body>
+</html>

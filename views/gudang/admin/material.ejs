@@ -1,0 +1,178 @@
+<%- include('../../partials/gudang-header', { title: 'Master Material', nav, user, tahun, years }) %>
+
+<div class="page-head">
+  <div>
+    <h1>Master Material</h1>
+    <div class="page-sub"><%= fmtNum(rows.length) %> material aktif · kelola material, jenis material terdaftar, satuan, serta ekspor &amp; impor Excel</div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="/gudang/admin/master/material/export.xlsx">Ekspor Excel (Template)</a>
+    <button class="btn btn-secondary" type="button" onclick="var el=document.getElementById('importMatBox');el.style.display=el.style.display==='none'?'block':'none'">Impor Excel</button>
+    <button class="btn btn-secondary" type="button" onclick="var el=document.getElementById('refJenisSatuan');el.style.display=el.style.display==='none'?'block':'none'">Kelola Jenis &amp; Satuan</button>
+    <button class="btn" type="button" onclick="var el=document.getElementById('addMatBox');el.style.display=el.style.display==='none'?'block':'none'">Tambah Material</button>
+  </div>
+</div>
+
+<div id="importMatBox" class="surface" style="display:none">
+  <div class="section-bar" style="margin-bottom:0.65rem">
+    <div>
+      <h2>Impor Master Material dari Excel (.xlsx)</h2>
+      <div class="page-sub">Gunakan file hasil <strong>Ekspor Excel (Template)</strong>. Material dengan kode yang sama akan diperbarui, dan jenis baru akan terdaftar otomatis.</div>
+    </div>
+    <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('importMatBox').style.display='none'">Tutup</button>
+  </div>
+  <form method="post" action="/gudang/admin/master/material/import.xlsx" enctype="multipart/form-data" class="import-inline-form">
+    <input type="file" name="file" accept=".xlsx" required>
+    <button class="btn btn-success btn-sm" type="submit">Unggah &amp; Impor Excel</button>
+  </form>
+</div>
+
+<div id="refJenisSatuan" class="surface" style="display:none">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem">
+    <div>
+      <h2 style="margin-bottom:0.75rem">Tambah Jenis Material</h2>
+      <form method="post" action="/gudang/admin/master/material/jenis-create" class="form-grid">
+        <div class="field"><label>Nama Jenis</label><input type="text" name="nama" required placeholder="Contoh: PUPUK, HERBISIDA, PESTISIDA"></div>
+        <button class="btn btn-success" type="submit">Simpan Jenis</button>
+      </form>
+      <% if (jenisRecords.length) { %>
+        <div style="margin-top:0.75rem;display:flex;flex-wrap:wrap;gap:0.4rem">
+          <% jenisRecords.forEach(function(jr) { %>
+            <form method="post" action="/gudang/admin/master/material/jenis-delete" style="display:inline" onsubmit="return confirm('Hapus jenis <%= jr.nama %> dari daftar pilihan?')">
+              <input type="hidden" name="id" value="<%= jr.id %>">
+              <button class="btn btn-sm btn-secondary" type="submit" title="Klik untuk hapus jenis"><%= jr.nama %> ×</button>
+            </form>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div style="margin-top:0.65rem;font-size:0.82rem;color:var(--text-muted)">Belum ada jenis material terdaftar.</div>
+      <% } %>
+    </div>
+
+    <div>
+      <h2 style="margin-bottom:0.75rem">Tambah Satuan Material</h2>
+      <form method="post" action="/gudang/admin/master/material/satuan-create" class="form-grid">
+        <div class="field"><label>Nama Satuan</label><input type="text" name="nama" required placeholder="Kilogram"></div>
+        <div class="field"><label>Singkatan</label><input type="text" name="singkatan" required placeholder="KG"></div>
+        <button class="btn btn-success" type="submit">Simpan Satuan</button>
+      </form>
+      <div style="margin-top:0.75rem;font-size:0.82rem;color:var(--text-muted)">
+        Terdaftar: <%= satuans.map(s => s.nama + ' (' + s.singkatan + ')').join(' · ') || '-' %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="addMatBox" class="surface" style="display:none">
+  <div class="section-bar" style="margin-bottom:0.85rem">
+    <h2>Tambah Material Baru</h2>
+    <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('addMatBox').style.display='none'">Tutup</button>
+  </div>
+  <form method="post" action="/gudang/admin/master/material/create.php" class="form-grid">
+    <div class="field"><label>Kode Material</label><input type="text" name="kode" required></div>
+    <div class="field"><label>Nama Material</label><input type="text" name="nama" required></div>
+    <div class="field"><label>Jenis Material</label>
+      <select name="jenis">
+        <option value="">-- Pilih Jenis Terdaftar --</option>
+        <% jenisRecords.forEach(function(jr) { %>
+          <option value="<%= jr.nama %>"><%= jr.nama %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field"><label>Satuan</label>
+      <select name="satuan_id">
+        <option value="">-- Pilih Satuan --</option>
+        <% satuans.forEach(function(s) { %><option value="<%= s.id %>"><%= s.nama %> (<%= s.singkatan %>)</option><% }) %>
+      </select>
+    </div>
+    <div class="field"><label>Keterangan</label><input type="text" name="keterangan"></div>
+    <button class="btn btn-success" type="submit">Simpan Material</button>
+  </form>
+</div>
+
+<div class="surface">
+  <form method="get" class="filter-bar">
+    <div class="field">
+      <label>Cari Kode / Nama</label>
+      <input type="text" name="q" value="<%= q %>" placeholder="UREA, MOP, GRAMOXONE...">
+    </div>
+    <div class="field">
+      <label>Jenis</label>
+      <select name="jenis">
+        <option value="">Semua Jenis</option>
+        <% jenisRecords.forEach(function(jr) { %>
+          <option value="<%= jr.nama %>" <%= jenis.toUpperCase() === jr.nama.toUpperCase() ? 'selected' : '' %>><%= jr.nama %></option>
+        <% }) %>
+      </select>
+    </div>
+    <button class="btn" type="submit">Filter</button>
+    <a class="btn btn-secondary" href="/gudang/admin/master/material/">Reset</a>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Kode</th>
+          <th>Nama Material</th>
+          <th>Jenis</th>
+          <th>Satuan</th>
+          <th>Keterangan</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!rows.length) { %>
+          <tr><td colspan="6" class="text-muted">Tidak ada material yang cocok.</td></tr>
+        <% } %>
+        <% rows.forEach(function(r) { %>
+          <tr>
+            <td class="mono"><%= r.kode %></td>
+            <td><strong><%= r.nama %></strong></td>
+            <td class="text-muted"><%= r.jenis || '-' %></td>
+            <td class="mono"><%= r.satuan_singkatan || '-' %></td>
+            <td class="text-muted"><%= r.keterangan || '-' %></td>
+            <td style="white-space:nowrap">
+              <button class="btn btn-sm btn-secondary" type="button" onclick="var tr=document.getElementById('edit-mat-<%= r.id %>');tr.style.display=tr.style.display==='none'?'table-row':'none'">Edit</button>
+              <form method="post" action="/gudang/admin/master/material/delete.php" style="display:inline" onsubmit="return confirm('Hapus material <%= r.nama %>?')">
+                <input type="hidden" name="id" value="<%= r.id %>">
+                <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+              </form>
+            </td>
+          </tr>
+          <tr id="edit-mat-<%= r.id %>" style="display:none;background:var(--bg-subtle)">
+            <td colspan="6">
+              <form method="post" action="/gudang/admin/master/material/update.php" class="form-grid" style="padding:0.6rem 0">
+                <input type="hidden" name="id" value="<%= r.id %>">
+                <div class="field"><label>Kode</label><input type="text" name="kode" value="<%= r.kode %>" required></div>
+                <div class="field"><label>Nama Material</label><input type="text" name="nama" value="<%= r.nama %>" required></div>
+                <div class="field"><label>Jenis Material</label>
+                  <select name="jenis">
+                    <option value="">-- Pilih Jenis Terdaftar --</option>
+                    <% const hasCurrentJenis = r.jenis && jenisRecords.some(jr => jr.nama.toUpperCase() === String(r.jenis).toUpperCase()); %>
+                    <% if (r.jenis && !hasCurrentJenis) { %>
+                      <option value="<%= r.jenis %>" selected><%= r.jenis %></option>
+                    <% } %>
+                    <% jenisRecords.forEach(function(jr) { %>
+                      <option value="<%= jr.nama %>" <%= r.jenis && String(r.jenis).toUpperCase() === jr.nama.toUpperCase() ? 'selected' : '' %>><%= jr.nama %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <div class="field"><label>Satuan</label>
+                  <select name="satuan_id">
+                    <option value="">-- Pilih Satuan --</option>
+                    <% satuans.forEach(function(s) { %><option value="<%= s.id %>" <%= Number(r.satuan_id) === Number(s.id) ? 'selected' : '' %>><%= s.nama %> (<%= s.singkatan %>)</option><% }) %>
+                  </select>
+                </div>
+                <div class="field"><label>Keterangan</label><input type="text" name="keterangan" value="<%= r.keterangan || '' %>"></div>
+                <button class="btn btn-sm btn-success" type="submit">Simpan Perubahan</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('../../partials/gudang-footer') %>

@@ -1,0 +1,52 @@
+<%- include('../../partials/gudang-header', { title: 'Riwayat Aktivitas', nav, user, tahun, years }) %>
+
+<div class="page-head">
+  <div>
+    <h1>Riwayat Aktivitas (<%= tahun %>)</h1>
+    <div class="page-sub">Log audit aktivitas pengguna di seluruh modul operasional gudang</div>
+  </div>
+</div>
+
+<div class="surface">
+  <form method="get" class="filter-bar">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <div class="field">
+      <label>Cari Pengguna / Aksi / Modul</label>
+      <input type="text" name="q" value="<%= q %>" placeholder="Username, modul, aksi, atau detail...">
+    </div>
+    <button class="btn" type="submit">Cari</button>
+    <a class="btn btn-secondary" href="/gudang/admin/aktivitas/?tahun=<%= tahun %>">Reset</a>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>Pengguna</th>
+          <th>Modul</th>
+          <th>Aksi</th>
+          <th>Referensi</th>
+          <th>Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!rows.length) { %>
+          <tr><td colspan="6" class="text-muted">Belum ada catatan aktivitas.</td></tr>
+        <% } %>
+        <% rows.forEach(function(r) { %>
+          <tr>
+            <td class="mono" style="font-size:0.78rem;white-space:nowrap"><%= fmtDate(r.created_at) %></td>
+            <td><strong><%= r.user_name %></strong></td>
+            <td class="mono"><%= r.modul %></td>
+            <td><%= r.aksi %></td>
+            <td class="mono"><%= r.referensi || '-' %></td>
+            <td class="text-muted"><%= r.detail || '-' %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include('../../partials/gudang-footer') %>

@@ -1,0 +1,535 @@
+<%- include('../../partials/gudang-header', { title: pageTitle, nav, user, tahun, years }) %>
+
+<% if (section === 'dashboard') { %>
+  <div class="page-head">
+    <div>
+      <h1>Halo, <%= user.username %> — Gudang (<%= tahun %>)</h1>
+      <div class="page-sub">
+        Wilayah SLOC Anda:
+        <strong><%= userInfo.slocs.map(s => s.kode + ' (' + s.nama + ')').join(', ') || 'Belum ditetapkan oleh Admin' %></strong>
+      </div>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-success" href="/gudang/user/realisasi/?tahun=<%= tahun %>">Input Realisasi</a>
+      <a class="btn btn-secondary" href="/gudang/user/transaksi/?tahun=<%= tahun %>">Masuk / Keluar Barang</a>
+    </div>
+  </div>
+
+  <div class="kpi-strip">
+    <div class="kpi-item">
+      <div class="kpi-label">Item Stok Tersedia</div>
+      <div class="kpi-value"><%= fmtNum(userInfo.summary.stok) %></div>
+      <div class="kpi-meta">Pada SLOC wilayah Anda</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Transfer Menunggu</div>
+      <div class="kpi-value"><%= fmtNum(userInfo.summary.transfer_pending) %></div>
+      <div class="kpi-meta">Perlu konfirmasi Anda</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Realisasi Wilayah</div>
+      <div class="kpi-value"><%= fmtNum(userInfo.summary.realisasi) %></div>
+      <div class="kpi-meta">Catatan tahun <%= tahun %></div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Aktivitas Saya</div>
+      <div class="kpi-value"><%= fmtNum(userInfo.summary.aktivitas) %></div>
+      <div class="kpi-meta">Tercatat di sistem</div>
+    </div>
+  </div>
+
+  <div class="surface">
+    <div class="section-bar">
+      <h2>Progress Rencana Kerja Wilayah Anda</h2>
+      <div class="meta-inline"><span><%= fmtNum(data.presentations.length) %> rencana aktif</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Rencana Kerja</th>
+            <th>Material</th>
+            <th class="num">Blok</th>
+            <th class="num">RKT</th>
+            <th class="num">Tabur</th>
+            <th class="num">Realisasi</th>
+            <th class="num">% RKT</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!data.presentations.length) { %>
+            <tr><td colspan="7" class="text-muted">Belum ada rencana kerja untuk wilayah Anda.</td></tr>
+          <% } %>
+          <% data.presentations.forEach(function(p) { %>
+            <tr>
+              <td><strong><%= p.nama %></strong></td>
+              <td><%= p.material_nama %></td>
+              <td class="num"><%= p.blok_realized %> / <%= p.blok_total %></td>
+              <td class="num"><%= fmtQty(p.total_rkt) %></td>
+              <td class="num"><%= fmtQty(p.total_tabur) %></td>
+              <td class="num"><strong><%= fmtQty(p.total_qty_une) %></strong></td>
+              <td class="num">
+                <span class="status-text <%= p.pct_rkt >= 80 ? 'status-ok' : (p.pct_rkt >= 40 ? 'status-warn' : '') %>">
+                  <%= p.pct_rkt.toFixed(1) %>%
+                </span>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<% } else if (section === 'realisasi') { %>
+  <div class="page-head">
+    <div>
+      <h1>Input &amp; Riwayat Realisasi (<%= tahun %>)</h1>
+      <div class="page-sub">Catat realisasi pekerjaan lapangan pada blok yang menjadi wilayah kerja Anda</div>
+    </div>
+  </div>
+
+  <div class="surface">
+    <% if (!availableRkb.length) { %>
+      <div class="alert alert-err">Wilayah kerja (BArea) Anda belum ditetapkan atau belum memiliki blok rencana kerja. Hubungi Admin.</div>
+    <% } else { %>
+      <div class="panel-drawer">
+        <h3 style="margin-bottom:0.75rem">Form Input Realisasi Baru</h3>
+        <form method="post" action="/gudang/user/realisasi/create" class="form-grid">
+          <input type="hidden" name="tahun" value="<%= tahun %>">
+          <div class="field">
+            <label>Blok Rencana Kerja</label>
+            <select name="rkb_id" required>
+              <option value="">-- Pilih Blok --</option>
+              <% availableRkb.forEach(function(b) { %>
+                <option value="<%= b.id %>">[<%= b.rencana_nama %>] Blok <%= b.blok_kode %> (RKT: <%= fmtQty(b.rkt) %>)</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Tanggal</label>
+            <input type="date" name="tanggal" value="<%= today %>" required>
+          </div>
+          <div class="field">
+            <label>Qty UNE</label>
+            <input type="number" step="0.01" min="0.01" name="qty_une" required>
+          </div>
+          <div class="field">
+            <label>SPK</label>
+            <input type="text" name="spk" placeholder="Opsional">
+          </div>
+          <div class="field">
+            <label>MIGO</label>
+            <input type="text" name="migo" placeholder="Opsional">
+          </div>
+          <div class="field">
+            <label>Keterangan</label>
+            <input type="text" name="keterangan" placeholder="Catatan lapangan">
+          </div>
+          <button class="btn btn-success" type="submit">Simpan Realisasi</button>
+        </form>
+      </div>
+    <% } %>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Tanggal</th><th>Rencana</th><th>Blok</th><th>Material</th><th class="num">Qty UNE</th><th>SPK</th><th>MIGO</th><th>Keterangan</th><th>Aksi</th></tr>
+        </thead>
+        <tbody>
+          <% if (!rows.length) { %>
+            <tr><td colspan="9" class="text-muted">Belum ada catatan realisasi di wilayah Anda.</td></tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr>
+              <td class="mono" style="white-space:nowrap"><%= fmtDate(r.tanggal) %></td>
+              <td><strong><%= r.rencana_nama || '-' %></strong></td>
+              <td class="mono"><strong><%= r.blok_kode %></strong></td>
+              <td><%= r.material_nama %></td>
+              <td class="num"><strong><%= fmtQty(r.qty_une) %></strong></td>
+              <td class="mono"><%= r.spk || '-' %></td>
+              <td class="mono"><%= r.migo || '-' %></td>
+              <td class="text-muted"><%= r.keterangan || '-' %></td>
+              <td>
+                <% if (Number(r.user_id) === Number(user.id)) { %>
+                  <form method="post" action="/gudang/user/realisasi/delete" style="display:inline" onsubmit="return confirm('Hapus catatan realisasi ini?')">
+                    <input type="hidden" name="tahun" value="<%= tahun %>">
+                    <input type="hidden" name="id" value="<%= r.id %>">
+                    <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                  </form>
+                <% } else { %>
+                  <span class="text-muted"><%= r.user_name %></span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<% } else if (section === 'stok') { %>
+  <div class="page-head">
+    <div>
+      <h1>Stok Gudang Wilayah Anda (<%= tahun %>)</h1>
+      <div class="page-sub">Daftar saldo material terkini pada SLOC yang ditugaskan kepada Anda</div>
+    </div>
+    <div class="page-actions">
+      <a class="btn" href="/gudang/user/transaksi/?tahun=<%= tahun %>">Catat Masuk / Keluar</a>
+    </div>
+  </div>
+
+  <div class="surface">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>SLOC</th><th>Kode Material</th><th>Nama Material</th><th>Jenis</th><th class="num">Saldo</th></tr></thead>
+        <tbody>
+          <% if (!rows.length) { %>
+            <tr><td colspan="5" class="text-muted">Belum ada saldo stok di SLOC Anda.</td></tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr>
+              <td class="mono"><strong><%= r.sloc_kode %></strong></td>
+              <td class="mono"><%= r.material_kode %></td>
+              <td><strong><%= r.material_nama %></strong></td>
+              <td class="text-muted"><%= r.material_jenis || '-' %></td>
+              <td class="num"><strong><%= fmtQty(r.saldo) %></strong> <%= r.satuan %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<% } else if (section === 'transaksi') { %>
+  <div class="page-head">
+    <div>
+      <h1>Pengiriman &amp; Penerimaan Material (<%= tahun %>)</h1>
+      <div class="page-sub">Catat barang masuk/keluar pada SLOC Anda, kirim transfer material ke SLOC lain, dan konfirmasi penerimaan barang</div>
+    </div>
+    <% if (userInfo.slocs.length) { %>
+      <div class="page-actions">
+        <button class="btn" type="button" onclick="var el=document.getElementById('userTransferBox');el.style.display=el.style.display==='none'?'block':'none'">Kirim Material ke SLOC Lain</button>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (userInfo.slocs.length) { %>
+    <div id="userTransferBox" class="surface" style="display:none">
+      <div class="section-bar">
+        <div>
+          <h2>Kirim Permintaan Pengiriman / Transfer (Multi-Item)</h2>
+          <div class="page-sub">Stok akan otomatis berpindah setelah penerima mengonfirmasi penerimaan barang.</div>
+        </div>
+      </div>
+      <form method="post" action="/gudang/user/transaksi/transfer">
+        <input type="hidden" name="tahun" value="<%= tahun %>">
+        <div class="form-grid" style="margin-bottom:1rem">
+          <div class="field">
+            <label>Tanggal</label>
+            <input type="date" name="transaction_date" value="<%= today %>" required>
+          </div>
+          <div class="field">
+            <label>SLOC Pengirim (Milik Saya)</label>
+            <select name="sender_sloc_id" required>
+              <% userInfo.slocs.forEach(function(s) { %>
+                <option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Akun Penerima</label>
+            <select name="receiver_user_id" required>
+              <% allUsers.forEach(function(u) { %>
+                <option value="<%= u.id %>"><%= u.username %> (<%= u.role %>)</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>SLOC Tujuan</label>
+            <select name="receiver_sloc_id" required>
+              <% allSlocs.forEach(function(s) { %>
+                <option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Keterangan</label>
+            <input type="text" name="keterangan" placeholder="Catatan pengiriman">
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+          <strong style="font-size:0.86rem">Daftar Item Material</strong>
+          <button class="btn btn-sm btn-secondary" type="button" onclick="addUserTransferItem()">+ Tambah Item</button>
+        </div>
+        <div id="userTransferItems" style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1rem">
+          <div class="u-item-row panel-drawer" style="margin:0;padding:0.65rem;display:grid;grid-template-columns:2fr 1fr auto;gap:0.6rem;align-items:end">
+            <div class="field">
+              <label>Material</label>
+              <select name="material_id[]" required>
+                <option value="">-- Pilih Material --</option>
+                <% materials.forEach(function(m) { %><option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option><% }) %>
+              </select>
+            </div>
+            <div class="field">
+              <label>Jumlah</label>
+              <input type="number" step="0.01" min="0.01" name="jumlah[]" required>
+            </div>
+            <button class="btn btn-sm btn-danger" type="button" onclick="removeUserTransferItem(this)">Hapus</button>
+          </div>
+        </div>
+        <button class="btn btn-success" type="submit">Kirim Permintaan Pengiriman</button>
+      </form>
+    </div>
+
+    <template id="userTransferItemTpl">
+      <div class="u-item-row panel-drawer" style="margin:0;padding:0.65rem;display:grid;grid-template-columns:2fr 1fr auto;gap:0.6rem;align-items:end">
+        <div class="field">
+          <label>Material</label>
+          <select name="material_id[]" required>
+            <option value="">-- Pilih Material --</option>
+            <% materials.forEach(function(m) { %><option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option><% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label>Jumlah</label>
+          <input type="number" step="0.01" min="0.01" name="jumlah[]" required>
+        </div>
+        <button class="btn btn-sm btn-danger" type="button" onclick="removeUserTransferItem(this)">Hapus</button>
+      </div>
+    </template>
+    <script>
+      function addUserTransferItem() {
+        var tpl = document.getElementById('userTransferItemTpl');
+        var box = document.getElementById('userTransferItems');
+        if (tpl && box) box.appendChild(tpl.content.cloneNode(true));
+      }
+      function removeUserTransferItem(btn) {
+        var row = btn.closest('.u-item-row');
+        if (row && row.parentElement && row.parentElement.querySelectorAll('.u-item-row').length > 1) row.remove();
+      }
+    </script>
+  <% } %>
+
+  <div class="surface">
+    <% if (!userInfo.slocs.length) { %>
+      <div class="alert alert-err">SLOC wilayah Anda belum ditetapkan oleh Admin. Hubungi Admin agar dapat mencatat barang masuk &amp; keluar.</div>
+    <% } else { %>
+      <div class="panel-drawer">
+        <h3 style="margin-bottom:0.75rem">Catat Masuk / Keluar Barang Milik Saya</h3>
+        <form method="post" action="/gudang/user/transaksi/stock-move" class="form-grid">
+          <input type="hidden" name="tahun" value="<%= tahun %>">
+          <div class="field">
+            <label>SLOC Milik Saya</label>
+            <select name="sloc_id" required>
+              <% userInfo.slocs.forEach(function(s) { %>
+                <option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Material</label>
+            <select name="material_id" required>
+              <option value="">-- Pilih Material --</option>
+              <% materials.forEach(function(m) { %>
+                <option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Jenis Transaksi</label>
+            <select name="jenis">
+              <option value="masuk">Barang Masuk (+)</option>
+              <option value="keluar">Barang Keluar (-)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Jumlah</label>
+            <input type="number" step="0.01" min="0.01" name="jumlah" required>
+          </div>
+          <div class="field">
+            <label>Keterangan</label>
+            <input type="text" name="keterangan" placeholder="Penerimaan / Pemakaian lapangan">
+          </div>
+          <button class="btn btn-success" type="submit">Catat Mutasi</button>
+        </form>
+      </div>
+    <% } %>
+
+    <div class="section-bar">
+      <h2>Konfirmasi Pengiriman &amp; Penerimaan Transfer</h2>
+      <div class="meta-inline"><span><%= fmtNum(transfers.length) %> permintaan</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Kode</th><th>Tanggal</th><th>Pengirim</th><th>Penerima</th><th>Item Material</th><th>Status</th><th>Konfirmasi / Aksi</th></tr></thead>
+        <tbody>
+          <% if (!transfers.length) { %>
+            <tr><td colspan="7" class="text-muted">Belum ada permintaan transfer terkait akun Anda.</td></tr>
+          <% } %>
+          <% transfers.forEach(function(t) { %>
+            <tr>
+              <td class="mono"><strong><%= t.request_code %></strong></td>
+              <td class="mono"><%= fmtDate(t.transaction_date) %></td>
+              <td><%= t.sender_user_name %> <span class="text-muted">(<%= t.sender_sloc_kode %>)</span></td>
+              <td><%= t.receiver_user_name %> <span class="text-muted">(<%= t.receiver_sloc_kode %>)</span></td>
+              <td><%= t.items_summary %></td>
+              <td>
+                <span class="status-text <%= t.status === 'accepted' ? 'status-ok' : (t.status === 'rejected' ? 'status-err' : 'status-warn') %>">
+                  <%= t.status === 'accepted' ? 'Diterima' : (t.status === 'rejected' ? 'Ditolak' : 'Menunggu') %>
+                </span>
+              </td>
+              <td style="white-space:nowrap">
+                <% if (t.status === 'pending' && Number(t.receiver_user_id) === Number(user.id)) { %>
+                  <form method="post" action="/gudang/user/transaksi/respond" style="display:inline-flex;gap:0.3rem;align-items:center">
+                    <input type="hidden" name="tahun" value="<%= tahun %>">
+                    <input type="hidden" name="id" value="<%= t.id %>">
+                    <input type="text" name="response_message" placeholder="Catatan..." style="min-height:30px;width:115px;font-size:0.78rem">
+                    <button class="btn btn-sm btn-success" type="submit" name="action" value="accept">Terima</button>
+                    <button class="btn btn-sm btn-danger" type="submit" name="action" value="reject">Tolak</button>
+                  </form>
+                <% } else if (t.status === 'pending' && Number(t.sender_user_id) === Number(user.id)) { %>
+                  <form method="post" action="/gudang/user/transaksi/cancel" style="display:inline" onsubmit="return confirm('Batalkan pengiriman <%= t.request_code %>?')">
+                    <input type="hidden" name="tahun" value="<%= tahun %>">
+                    <input type="hidden" name="id" value="<%= t.id %>">
+                    <button class="btn btn-sm btn-secondary" type="submit">Batalkan</button>
+                  </form>
+                <% } else { %>
+                  <span class="text-muted"><%= t.response_message || '-' %></span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <% if (myDocuments && myDocuments.length) { %>
+  <div class="surface">
+    <div class="section-bar">
+      <h2>Dokumen Penerimaan / Pengiriman Terkait Akun Saya</h2>
+      <div class="meta-inline"><span><%= fmtNum(myDocuments.length) %> dokumen</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Kode Dokumen</th><th>Tanggal</th><th>Pengirim</th><th>Penerima</th><th>Item Material</th><th>Keterangan</th></tr></thead>
+        <tbody>
+          <% myDocuments.forEach(function(d) { %>
+            <tr>
+              <td class="mono"><strong><%= d.document_code %></strong></td>
+              <td class="mono"><%= fmtDate(d.transaction_date || d.created_at.slice(0,10)) %></td>
+              <td><%= d.sender_name %> <%= d.sender_sloc_kode ? '(' + d.sender_sloc_kode + ')' : '' %></td>
+              <td><%= d.receiver_name %> <%= d.receiver_sloc_kode ? '(' + d.receiver_sloc_kode + ')' : '' %></td>
+              <td><%= d.items_summary %></td>
+              <td class="text-muted"><%= d.keterangan || '-' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="surface">
+    <div class="section-bar">
+      <h2>Riwayat Masuk / Keluar Barang (SLOC Saya)</h2>
+      <div class="meta-inline"><span>100 mutasi terbaru</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Waktu</th><th>SLOC</th><th>Material</th><th>Jenis</th><th class="num">Jumlah</th><th>Oleh</th><th>Keterangan</th></tr></thead>
+        <tbody>
+          <% if (!myLedger.length) { %>
+            <tr><td colspan="7" class="text-muted">Belum ada catatan barang masuk atau keluar di SLOC Anda.</td></tr>
+          <% } %>
+          <% myLedger.forEach(function(l) { %>
+            <tr>
+              <td class="mono" style="font-size:0.78rem;white-space:nowrap"><%= fmtDate(l.created_at) %></td>
+              <td class="mono"><strong><%= l.sloc_kode %></strong></td>
+              <td><%= l.material_nama %></td>
+              <td>
+                <span class="status-text <%= l.jenis === 'masuk' ? 'status-ok' : 'status-err' %>">
+                  <%= l.jenis === 'masuk' ? 'Masuk' : 'Keluar' %>
+                </span>
+              </td>
+              <td class="num"><strong><%= fmtQty(l.jumlah) %></strong> <%= l.satuan %></td>
+              <td><%= l.actor_user_name || l.user_name %></td>
+              <td class="text-muted"><%= l.keterangan || '-' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<% } else if (section === 'laporan') { %>
+  <div class="page-head">
+    <div>
+      <h1>Laporan Ringkas Wilayah (<%= tahun %>)</h1>
+      <div class="page-sub">Capaian realisasi rencana kerja pada divisi/BArea wilayah tugas Anda</div>
+    </div>
+  </div>
+
+  <div class="surface">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Rencana Kerja</th><th>Divisi / BArea</th><th class="num">Blok</th><th class="num">RKT</th><th class="num">Tabur</th><th class="num">Realisasi</th><th class="num">% RKT</th></tr></thead>
+        <tbody>
+          <% if (!data.presentations.length) { %>
+            <tr><td colspan="7" class="text-muted">Belum ada data laporan untuk wilayah Anda.</td></tr>
+          <% } %>
+          <% data.presentations.forEach(function(p) { %>
+            <% p.divisions.forEach(function(d) { %>
+              <tr>
+                <td><strong><%= p.nama %></strong></td>
+                <td><%= d.barea_nama %></td>
+                <td class="num"><%= d.blok_realized %> / <%= d.blok_total %></td>
+                <td class="num"><%= fmtQty(d.rkt) %></td>
+                <td class="num"><%= fmtQty(d.tabur) %></td>
+                <td class="num"><strong><%= fmtQty(d.qty_une) %></strong></td>
+                <td class="num">
+                  <span class="status-text <%= d.pct_rkt >= 80 ? 'status-ok' : (d.pct_rkt >= 40 ? 'status-warn' : '') %>">
+                    <%= d.pct_rkt.toFixed(1) %>%
+                  </span>
+                </td>
+              </tr>
+            <% }) %>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<% } else if (section === 'aktivitas') { %>
+  <div class="page-head">
+    <div>
+      <h1>Aktivitas Saya (<%= tahun %>)</h1>
+      <div class="page-sub">Catatan riwayat input realisasi dan pergerakan barang oleh akun Anda</div>
+    </div>
+  </div>
+
+  <div class="surface">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Waktu</th><th>Modul</th><th>Aksi</th><th>Referensi</th><th>Detail</th></tr></thead>
+        <tbody>
+          <% if (!rows.length) { %>
+            <tr><td colspan="5" class="text-muted">Belum ada catatan aktivitas.</td></tr>
+          <% } %>
+          <% rows.forEach(function(r) { %>
+            <tr>
+              <td class="mono" style="font-size:0.78rem;white-space:nowrap"><%= fmtDate(r.created_at) %></td>
+              <td class="mono"><%= r.modul %></td>
+              <td><%= r.aksi %></td>
+              <td class="mono"><%= r.referensi || '-' %></td>
+              <td class="text-muted"><%= r.detail || '-' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<%- include('../../partials/gudang-footer') %>

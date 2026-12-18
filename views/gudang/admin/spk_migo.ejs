@@ -1,0 +1,369 @@
+<%- include('../../partials/gudang-header', { title: pageTitle, nav, user, tahun, years }) %>
+
+<% const exportQs = `tahun=${encodeURIComponent(tahun)}&rencana_id=${encodeURIComponent(rencanaId)}&barea_id=${encodeURIComponent(bareaId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`; %>
+
+<div class="page-head">
+  <div>
+    <h1>SPK &amp; MIGO (<%= tahun %>)</h1>
+    <div class="page-sub">
+      Klik <strong>judul kolom</strong> untuk menyembunyikan kolom · Klik <strong>Tanggal</strong> untuk salin tanggal (<span class="mono"><%= dateFormatPattern %></span>) · Klik sel <strong>Code material s/d Glacc</strong> untuk salin baris terpisah per kolom ke Excel
+    </div>
+  </div>
+  <div class="page-actions">
+    <button id="resetColsBtn" class="btn btn-secondary" type="button" onclick="resetHiddenColumns()">Reset Kolom <span id="hiddenColCount"></span></button>
+    <a class="btn btn-secondary" href="/gudang/admin/master/spk_migo/export.xlsx?<%= exportQs %>">Ekspor Excel (Template)</a>
+    <button class="btn btn-secondary" type="button" onclick="var el=document.getElementById('importSpkMigoBox');el.style.display=el.style.display==='none'?'block':'none'">Impor Excel</button>
+    <button class="btn btn-secondary" type="button" onclick="var el=document.getElementById('migoRulesBox');el.style.display=el.style.display==='none'?'block':'none'">Aturan Blok MIGO (<%= migoRules.length %>)</button>
+  </div>
+</div>
+
+<div class="kpi-strip">
+  <div class="kpi-item">
+    <div class="kpi-label">Baris Ditampilkan</div>
+    <div class="kpi-value"><%= fmtNum(rows.length) %></div>
+    <div class="kpi-meta">Total Qty UNE: <strong><%= fmtQty(totalQty) %></strong></div>
+  </div>
+  <div class="kpi-item">
+    <div class="kpi-label">SPK Terisi</div>
+    <div class="kpi-value"><%= fmtNum(spkFilledCount) %> / <%= fmtNum(rows.length) %></div>
+    <div class="kpi-meta"><%= fmtNum(rows.length - spkFilledCount) %> belum ada SPK</div>
+  </div>
+  <div class="kpi-item">
+    <div class="kpi-label">MIGO Terisi</div>
+    <div class="kpi-value"><%= fmtNum(migoFilledCount) %> / <%= fmtNum(rows.length) %></div>
+    <div class="kpi-meta"><%= fmtNum(rows.length - migoFilledCount) %> belum ada MIGO</div>
+  </div>
+  <div class="kpi-item">
+    <div class="kpi-label">MIGO Terkunci (Lock)</div>
+    <div class="kpi-value"><%= fmtNum(lockedCount) %></div>
+    <div class="kpi-meta"><%= fmtNum(migoRules.length) %> aturan pengalihan blok</div>
+  </div>
+</div>
+
+<div id="importSpkMigoBox" class="surface" style="display:none">
+  <div class="section-bar" style="margin-bottom:0.65rem">
+    <div>
+      <h2>Impor Pembaruan SPK &amp; MIGO dari Excel (.xlsx)</h2>
+      <div class="page-sub">Unduh file lewat <strong>Ekspor Excel (Template)</strong>, isi atau ubah kolom <strong>SPK</strong> &amp; <strong>MIGO</strong> di Excel, lalu unggah di sini. Sistem otomatis mendeteksi baris yang berubah dan melewati baris MIGO yang terkunci.</div>
+    </div>
+    <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('importSpkMigoBox').style.display='none'">Tutup</button>
+  </div>
+  <form method="post" action="/gudang/admin/master/spk_migo/import.xlsx" enctype="multipart/form-data" class="import-inline-form">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <input type="file" name="file" accept=".xlsx" required>
+    <button class="btn btn-success btn-sm" type="submit">Unggah &amp; Deteksi Perubahan</button>
+  </form>
+</div>
+
+<div id="migoRulesBox" class="surface" style="display:none">
+  <div class="section-bar">
+    <div>
+      <h2>Aturan Pengalihan / Gabung Blok MIGO</h2>
+      <div class="page-sub">Realisasi dari <strong>Blok Asal</strong> dipetakan ke <strong>Blok Tujuan MIGO</strong>.</div>
+    </div>
+    <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('migoRulesBox').style.display='none'">Tutup</button>
+  </div>
+
+  <form method="post" action="/gudang/admin/master/spk_migo/rule-create" class="form-grid" style="margin-bottom:1rem">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <div class="field">
+      <label>Berlaku Untuk</label>
+      <select name="rencana_id">
+        <option value="0">Semua Rencana Kerja (Global)</option>
+        <% plans.forEach(function(p) { %>
+          <option value="<%= p.id %>"><%= p.nama %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label>Blok Asal</label>
+      <input type="text" name="source_block" required placeholder="Contoh: 06025">
+    </div>
+    <div class="field">
+      <label>Blok Tujuan MIGO</label>
+      <input type="text" name="target_block" required placeholder="Contoh: 06024">
+    </div>
+    <button class="btn btn-success" type="submit">Simpan Aturan</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Cakupan Rencana</th><th>Blok Asal</th><th>Blok Tujuan MIGO</th><th>Aksi</th></tr>
+      </thead>
+      <tbody>
+        <% if (!migoRules.length) { %>
+          <tr><td colspan="4" class="text-muted">Belum ada aturan pengalihan blok MIGO.</td></tr>
+        <% } %>
+        <% migoRules.forEach(function(ru) { %>
+          <% const pl = plans.find(p => Number(p.id) === Number(ru.rencana_id)); %>
+          <tr>
+            <td><%= Number(ru.rencana_id) === 0 ? 'Global (Semua Rencana)' : (pl ? pl.nama : ('Rencana #' + ru.rencana_id)) %></td>
+            <td class="mono"><strong><%= ru.source_block %></strong></td>
+            <td class="mono"><strong><%= ru.target_block %></strong></td>
+            <td>
+              <form method="post" action="/gudang/admin/master/spk_migo/rule-delete" style="display:inline" onsubmit="return confirm('Hapus aturan blok <%= ru.source_block %>?')">
+                <input type="hidden" name="tahun" value="<%= tahun %>">
+                <input type="hidden" name="id" value="<%= ru.id %>">
+                <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="surface">
+  <form method="get" class="filter-bar">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <div class="field">
+      <label>Rencana Kerja</label>
+      <select name="rencana_id">
+        <option value="">Semua Rencana</option>
+        <% plans.forEach(function(p) { %>
+          <option value="<%= p.id %>" <%= String(rencanaId) === String(p.id) ? 'selected' : '' %>><%= p.nama %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label>BArea</label>
+      <select name="barea_id">
+        <option value="">Semua BArea</option>
+        <% bareas.forEach(function(b) { %>
+          <option value="<%= b.id %>" <%= String(bareaId) === String(b.id) ? 'selected' : '' %>><%= b.kode %> — <%= b.nama %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label>Dari</label>
+      <input type="date" name="from" value="<%= from %>">
+    </div>
+    <div class="field">
+      <label>Sampai</label>
+      <input type="date" name="to" value="<%= to %>">
+    </div>
+    <div class="field">
+      <label>Status</label>
+      <select name="status">
+        <option value="" <%= !status ? 'selected' : '' %>>Semua Status</option>
+        <option value="spk_empty" <%= status === 'spk_empty' ? 'selected' : '' %>>SPK Kosong</option>
+        <option value="migo_empty" <%= status === 'migo_empty' ? 'selected' : '' %>>MIGO Kosong</option>
+        <option value="complete" <%= status === 'complete' ? 'selected' : '' %>>SPK &amp; MIGO Lengkap</option>
+        <option value="locked" <%= status === 'locked' ? 'selected' : '' %>>MIGO Terkunci (Locked)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Cari Blok / WBS / SPK / MIGO</label>
+      <input type="text" name="q" value="<%= q %>" placeholder="Blok, WBS, SPK, MIGO...">
+    </div>
+    <button class="btn" type="submit">Filter</button>
+    <a class="btn btn-secondary" href="/gudang/admin/master/spk_migo/?tahun=<%= tahun %>">Reset</a>
+  </form>
+
+  <form method="post" action="/gudang/admin/master/spk_migo/bulk-update" id="bulkForm" class="panel-drawer" style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:end;justify-content:space-between">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:end;flex:1">
+      <div class="field" style="min-width:170px">
+        <label>SPK Massal (Tercentang)</label>
+        <input type="text" name="bulk_spk" placeholder="Nomor SPK massal">
+      </div>
+      <div class="field" style="min-width:170px">
+        <label>MIGO Massal (Tercentang)</label>
+        <input type="text" name="bulk_migo" placeholder="Nomor MIGO massal">
+      </div>
+      <button class="btn btn-sm" type="submit">Terapkan ke Terpilih</button>
+    </div>
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+      <button class="btn btn-sm btn-secondary" type="submit" name="lock_action" value="lock">Kunci MIGO Terpilih</button>
+      <button class="btn btn-sm btn-secondary" type="submit" name="lock_action" value="unlock">Buka Kunci Terpilih</button>
+    </div>
+  </form>
+
+  <div class="table-wrap">
+    <table id="spkMigoTable">
+      <thead>
+        <tr>
+          <th style="width:30px"><input type="checkbox" onclick="document.querySelectorAll('.row-check').forEach(cb => cb.checked = this.checked)" style="width:auto;min-height:auto"></th>
+          <th class="th-hideable" data-col="tanggal" onclick="hideColumn('tanggal')" title="Klik untuk sembunyikan kolom Tanggal realisasi">Tanggal realisasi</th>
+          <th class="th-hideable" data-col="material" onclick="hideColumn('material')" title="Klik untuk sembunyikan kolom Code material">Code material</th>
+          <th class="th-hideable num" data-col="qty" onclick="hideColumn('qty')" title="Klik untuk sembunyikan kolom Qty Une">Qty Une</th>
+          <th class="th-hideable" data-col="eun" onclick="hideColumn('eun')" title="Klik untuk sembunyikan kolom Eun">Eun</th>
+          <th class="th-hideable" data-col="sloc" onclick="hideColumn('sloc')" title="Klik untuk sembunyikan kolom Sloc">Sloc</th>
+          <th class="th-hideable" data-col="cost_center" onclick="hideColumn('cost_center')" title="Klik untuk sembunyikan kolom Cost center">Cost center</th>
+          <th class="th-hideable" data-col="wbs" onclick="hideColumn('wbs')" title="Klik untuk sembunyikan kolom WBS Element">WBS Element</th>
+          <th class="th-hideable" data-col="plant" onclick="hideColumn('plant')" title="Klik untuk sembunyikan kolom Plant">Plant</th>
+          <th class="th-hideable num" data-col="tahun_tanam" onclick="hideColumn('tahun_tanam')" title="Klik untuk sembunyikan kolom Tahun Tanam">Tahun Tanam</th>
+          <th class="th-hideable" data-col="barea" onclick="hideColumn('barea')" title="Klik untuk sembunyikan kolom Barea">Barea</th>
+          <th class="th-hideable" data-col="glacc" onclick="hideColumn('glacc')" title="Klik untuk sembunyikan kolom Glacc">Glacc</th>
+          <th class="th-hideable" data-col="spk" onclick="hideColumn('spk')" title="Klik untuk sembunyikan kolom SPK">SPK</th>
+          <th class="th-hideable" data-col="migo" onclick="hideColumn('migo')" title="Klik untuk sembunyikan kolom MIGO">MIGO</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!rows.length) { %>
+          <tr><td colspan="15" class="text-muted">Tidak ada catatan realisasi yang cocok dengan filter.</td></tr>
+        <% } %>
+        <% rows.forEach(function(r) { %>
+          <tr data-row-id="<%= r.id %>">
+            <td><input type="checkbox" class="row-check" name="ids[]" value="<%= r.id %>" form="bulkForm" style="width:auto;min-height:auto"></td>
+
+            <!-- 1. Tanggal realisasi (click to copy date) -->
+            <td class="mono cell-copyable" data-col="tanggal" data-copy-val="<%= r.tanggal_fmt %>" onclick="copySingleCell(this, 'Tanggal')" title="Klik untuk salin tanggal"><%= r.tanggal_fmt %></td>
+
+            <!-- 2..11. Code material through Glacc (click any cell to copy all visible columns 2..11 as Excel TSV) -->
+            <td class="mono cell-copyable" data-col="material" data-copy-val="<%= r.material_kode %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.material_kode || '-' %></td>
+            <td class="num cell-copyable" data-col="qty" data-copy-val="<%= r.qty_une %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><strong><%= fmtQty(r.qty_une) %></strong></td>
+            <td class="mono cell-copyable" data-col="eun" data-copy-val="<%= r.satuan %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.satuan %></td>
+            <td class="mono cell-copyable" data-col="sloc" data-copy-val="<%= r.sloc_kode %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.sloc_kode || '-' %></td>
+            <td class="mono cell-copyable" data-col="cost_center" data-copy-val="<%= r.cost_center %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.cost_center || '-' %></td>
+            <td class="mono cell-copyable" data-col="wbs" data-copy-val="<%= r.wbs %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)" style="font-size:0.78rem">
+              <%= r.wbs || '-' %>
+              <% if (r.is_redirected) { %>
+                <div class="status-text status-warn" style="font-size:0.72rem">MIGO → <%= r.target_blok %></div>
+              <% } %>
+            </td>
+            <td class="mono cell-copyable" data-col="plant" data-copy-val="<%= r.plant %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.plant || '-' %></td>
+            <td class="num cell-copyable" data-col="tahun_tanam" data-copy-val="<%= r.tahun_tanam %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.tahun_tanam || '-' %></td>
+            <td class="mono cell-copyable" data-col="barea" data-copy-val="<%= r.barea_kode %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.barea_kode || '-' %></td>
+            <td class="mono cell-copyable" data-col="glacc" data-copy-val="<%= r.gl_acc %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.gl_acc || '-' %></td>
+
+            <!-- 12 & 13. SPK & MIGO editable -->
+            <td data-col="spk">
+              <input type="text" name="spk" form="row-form-<%= r.id %>" value="<%= r.spk || '' %>" placeholder="No. SPK" style="min-height:30px;min-width:115px;font-size:0.8rem">
+            </td>
+            <td data-col="migo">
+              <input type="text" name="migo" form="row-form-<%= r.id %>" value="<%= r.migo || '' %>" placeholder="No. MIGO" <%= r.is_locked ? 'readonly' : '' %> style="min-height:30px;min-width:115px;font-size:0.8rem<%= r.is_locked ? ';opacity:0.65' : '' %>">
+            </td>
+
+            <td style="white-space:nowrap">
+              <form id="row-form-<%= r.id %>" method="post" action="/gudang/admin/master/spk_migo/update-row" style="display:inline">
+                <input type="hidden" name="tahun" value="<%= tahun %>">
+                <input type="hidden" name="id" value="<%= r.id %>">
+                <button class="btn btn-sm btn-success" type="submit">Simpan</button>
+              </form>
+              <form method="post" action="/gudang/admin/master/spk_migo/toggle-lock" style="display:inline">
+                <input type="hidden" name="tahun" value="<%= tahun %>">
+                <input type="hidden" name="id" value="<%= r.id %>">
+                <button class="btn btn-sm <%= r.is_locked ? 'btn-danger' : 'btn-secondary' %>" type="submit" title="<%= r.is_locked ? 'Buka kunci MIGO' : 'Kunci MIGO' %>">
+                  <%= r.is_locked ? 'Terkunci' : 'Kunci' %>
+                </button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="copyToast" class="toast-notice" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  var STORAGE_KEY = 'webgudang_spk_migo_hidden_cols_v1';
+  var SAP_COPY_COLS = ['material', 'qty', 'eun', 'sloc', 'cost_center', 'wbs', 'plant', 'tahun_tanam', 'barea', 'glacc'];
+  var hiddenCols = new Set();
+  var toastTimer = null;
+
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (Array.isArray(saved)) saved.forEach(function (c) { hiddenCols.add(String(c)); });
+  } catch (e) {}
+
+  function showToast(msg) {
+    var el = document.getElementById('copyToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('is-visible'); }, 2200);
+  }
+
+  function writeClipboard(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        showToast(msg);
+      }).catch(function () {
+        fallbackCopy(text, msg);
+      });
+    } else {
+      fallbackCopy(text, msg);
+    }
+  }
+
+  function fallbackCopy(text, msg) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    showToast(msg);
+  }
+
+  function applyHiddenColumns() {
+    var table = document.getElementById('spkMigoTable');
+    if (!table) return;
+    table.querySelectorAll('[data-col]').forEach(function (el) {
+      var col = el.getAttribute('data-col');
+      el.classList.toggle('col-hidden', hiddenCols.has(col));
+    });
+    var badge = document.getElementById('hiddenColCount');
+    if (badge) {
+      badge.textContent = hiddenCols.size > 0 ? '(' + hiddenCols.size + ' disembunyikan)' : '';
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(hiddenCols)));
+    } catch (e) {}
+  }
+
+  window.hideColumn = function (col) {
+    hiddenCols.add(col);
+    applyHiddenColumns();
+    showToast('Kolom disembunyikan. Klik "Reset Kolom" untuk menampilkan kembali.');
+  };
+
+  window.resetHiddenColumns = function () {
+    hiddenCols.clear();
+    applyHiddenColumns();
+    showToast('Semua kolom ditampilkan kembali.');
+  };
+
+  window.copySingleCell = function (td, label) {
+    var val = td.getAttribute('data-copy-val') || td.textContent.trim();
+    td.classList.add('cell-copied');
+    setTimeout(function () { td.classList.remove('cell-copied'); }, 450);
+    writeClipboard(val, label + ' disalin: ' + val);
+  };
+
+  window.copySapRange = function (td) {
+    var tr = td.closest('tr');
+    if (!tr) return;
+    var vals = [];
+    var flashed = [];
+    for (var i = 0; i < SAP_COPY_COLS.length; i++) {
+      var col = SAP_COPY_COLS[i];
+      if (hiddenCols.has(col)) continue;
+      var cell = tr.querySelector('td[data-col="' + col + '"]');
+      if (!cell || cell.classList.contains('col-hidden')) continue;
+      vals.push(cell.getAttribute('data-copy-val') || '');
+      cell.classList.add('cell-copied');
+      flashed.push(cell);
+    }
+    setTimeout(function () {
+      flashed.forEach(function (c) { c.classList.remove('cell-copied'); });
+    }, 500);
+    // Join with TAB (\t) so Excel pastes each column into separate cells
+    writeClipboard(vals.join('\t'), vals.length + ' kolom disalin (siap tempel terpisah ke Excel)');
+  };
+
+  applyHiddenColumns();
+})();
+</script>
+
+<%- include('../../partials/gudang-footer') %>

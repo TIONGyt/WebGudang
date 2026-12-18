@@ -1,0 +1,342 @@
+<%- include('../../partials/gudang-header', { title: pageTitle, nav, user, tahun, years }) %>
+
+<div class="page-head">
+  <div>
+    <h1><%= pageTitle %></h1>
+    <div class="page-sub">Administrasi pengguna, basis data tahunan, cadangan otomatis di <code>data/backups/</code>, arsip, dan konfigurasi sistem</div>
+  </div>
+</div>
+
+<div class="segmented-tabs" style="margin-bottom:1.1rem">
+  <a class="<%= section === 'user' ? 'active' : '' %>" href="/gudang/admin/control/user/">Pengguna</a>
+  <a class="<%= section === 'database' ? 'active' : '' %>" href="/gudang/admin/control/database/">Basis Data</a>
+  <a class="<%= section === 'backup' ? 'active' : '' %>" href="/gudang/admin/control/backup/">Cadangan Data</a>
+  <a class="<%= section === 'arsip' ? 'active' : '' %>" href="/gudang/admin/control/arsip/">Arsip Tahun</a>
+  <a class="<%= section === 'konfigurasi' ? 'active' : '' %>" href="/gudang/admin/control/konfigurasi/">Konfigurasi</a>
+</div>
+
+<div class="surface">
+  <% if (section === 'user') { %>
+    <div class="section-bar">
+      <div>
+        <h2>Daftar Pengguna Sistem</h2>
+        <div class="page-sub">Sistem mendukung 2 peran: <strong>Admin</strong> (pengelola penuh) dan <strong>User</strong> (input realisasi &amp; masuk/keluar barang wilayahnya).</div>
+      </div>
+      <button class="btn btn-success btn-sm" type="button" onclick="var el=document.getElementById('addUserBox');el.style.display=el.style.display==='none'?'block':'none'">Tambah User</button>
+    </div>
+
+    <div id="addUserBox" class="panel-drawer" style="display:none">
+      <h3 style="margin-bottom:0.75rem">Tambah Pengguna Baru</h3>
+      <form method="post" action="/gudang/admin/control/user/create" class="form-grid">
+        <div class="field">
+          <label>Username</label>
+          <input type="text" name="username" required maxlength="64" placeholder="contoh: user1">
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" name="password" required maxlength="128" placeholder="Minimal 4 karakter">
+        </div>
+        <div class="field">
+          <label>Peran (Role)</label>
+          <select name="role">
+            <option value="user" selected>User (Input Realisasi &amp; Barang)</option>
+            <option value="admin">Admin (Kelola Semua Data)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>BArea / Wilayah Kerja</label>
+          <select name="barea_id">
+            <option value="">-- Pilih BArea (opsional) --</option>
+            <% bareas.forEach(function(b) { %>
+              <option value="<%= b.id %>"><%= b.kode %> — <%= b.nama %></option>
+            <% }) %>
+          </select>
+        </div>
+        <button class="btn btn-success" type="submit">Simpan User</button>
+      </form>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Peran</th>
+            <th>Status</th>
+            <th>BArea / Wilayah</th>
+            <th>Login Terakhir</th>
+            <th>Kelola Akun &amp; BArea</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% gudangUsers.forEach(function(u) { %>
+            <tr>
+              <td>
+                <strong><%= u.username %></strong>
+                <% if (Number(u.id) === Number(user.id)) { %>
+                  <span class="status-text status-ok" style="margin-left:0.35rem">· Anda</span>
+                <% } %>
+              </td>
+              <td class="mono"><%= u.role === 'admin' ? 'Admin' : 'User' %></td>
+              <td>
+                <span class="status-text <%= u.is_active ? 'status-ok' : 'status-err' %>">
+                  <%= u.is_active ? 'Aktif' : 'Nonaktif' %>
+                </span>
+              </td>
+              <td>
+                <% if (u.barea_items && u.barea_items.length) { %>
+                  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center">
+                    <% u.barea_items.forEach(function(bi) { %>
+                      <form method="post" action="/gudang/admin/control/user/remove-barea" style="display:inline">
+                        <input type="hidden" name="user_id" value="<%= u.id %>">
+                        <input type="hidden" name="barea_id" value="<%= bi.id %>">
+                        <button type="submit" class="btn btn-sm btn-secondary" title="Klik untuk lepas BArea"><%= bi.label %> ×</button>
+                      </form>
+                    <% }) %>
+                  </div>
+                <% } else { %>
+                  <span class="text-muted">-</span>
+                <% } %>
+              </td>
+              <td class="mono text-muted" style="font-size:0.78rem"><%= u.last_login ? fmtDate(u.last_login) : '-' %></td>
+              <td>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center">
+                  <button class="btn btn-sm btn-secondary" type="button" onclick="var r=document.getElementById('edit-user-<%= u.id %>');r.style.display=r.style.display==='none'?'table-row':'none'">Edit</button>
+                  <form method="post" action="/gudang/admin/control/user/assign-barea" style="display:inline-flex;gap:0.3rem;align-items:center">
+                    <input type="hidden" name="user_id" value="<%= u.id %>">
+                    <select name="barea_id" style="width:auto;min-width:120px;padding:0.28rem 0.45rem;font-size:0.78rem">
+                      <option value="">+ BArea</option>
+                      <% bareas.forEach(function(b) { %>
+                        <option value="<%= b.id %>"><%= b.kode %> — <%= b.nama %></option>
+                      <% }) %>
+                    </select>
+                    <button class="btn btn-sm" type="submit">Tambah</button>
+                  </form>
+                  <% if (Number(u.id) !== Number(user.id)) { %>
+                    <form method="post" action="/gudang/admin/control/user/delete" style="display:inline" onsubmit="return confirm('Hapus user <%= u.username %>?')">
+                      <input type="hidden" name="user_id" value="<%= u.id %>">
+                      <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+                    </form>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+            <tr id="edit-user-<%= u.id %>" style="display:none;background:var(--bg-subtle)">
+              <td colspan="6">
+                <form method="post" action="/gudang/admin/control/user/update" class="form-grid" style="padding:0.5rem 0">
+                  <input type="hidden" name="user_id" value="<%= u.id %>">
+                  <div class="field">
+                    <label>Username</label>
+                    <input type="text" name="username" required maxlength="64" value="<%= u.username %>">
+                  </div>
+                  <div class="field">
+                    <label>Password Baru (opsional)</label>
+                    <input type="password" name="password" maxlength="128" placeholder="Kosongkan jika tetap">
+                  </div>
+                  <div class="field">
+                    <label>Peran</label>
+                    <select name="role" <%= Number(u.id) === Number(user.id) ? 'disabled' : '' %>>
+                      <option value="user" <%= u.role === 'user' ? 'selected' : '' %>>User</option>
+                      <option value="admin" <%= u.role === 'admin' ? 'selected' : '' %>>Admin</option>
+                    </select>
+                    <% if (Number(u.id) === Number(user.id)) { %>
+                      <input type="hidden" name="role" value="admin">
+                    <% } %>
+                  </div>
+                  <div class="field">
+                    <label>Status</label>
+                    <select name="is_active" <%= Number(u.id) === Number(user.id) ? 'disabled' : '' %>>
+                      <option value="1" <%= u.is_active ? 'selected' : '' %>>Aktif</option>
+                      <option value="0" <%= !u.is_active ? 'selected' : '' %>>Nonaktif</option>
+                    </select>
+                    <% if (Number(u.id) === Number(user.id)) { %>
+                      <input type="hidden" name="is_active" value="1">
+                    <% } %>
+                  </div>
+                  <button class="btn btn-sm btn-success" type="submit">Simpan Perubahan</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+  <% } else if (section === 'database') { %>
+    <div class="section-bar">
+      <div>
+        <h2>Pengaturan Basis Data Tahunan</h2>
+        <div class="page-sub">Semua file SQLite tersimpan terstruktur di folder <code>data/</code>. Pilih database utama untuk penulisan dan rentang tahun untuk pencarian data.</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;margin-bottom:1.25rem">
+      <!-- Pengaturan Digunakan & Rentang Data -->
+      <div class="rk-step-card" style="margin-bottom:0">
+        <div class="rk-step-head">
+          <span class="rk-step-title">Database Digunakan &amp; Rentang Data</span>
+        </div>
+        <form method="post" action="/gudang/admin/control/database/settings" class="form-grid">
+          <div class="field">
+            <label>Digunakan (Database Penulisan Utama)</label>
+            <select name="active_year" required>
+              <% const dbSelectYears = Array.from(new Set([...existingDbYears, activeDbYear])).sort((a,b) => b - a); %>
+              <% dbSelectYears.forEach(function(y) { %>
+                <option value="<%= y %>" <%= Number(activeDbYear) === Number(y) ? 'selected' : '' %>>gudang-<%= y %>.sqlite (Tahun <%= y %>)</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Rentang Data — Tahun Mulai</label>
+            <input type="number" name="mulai" value="<%= range.mulai %>" min="2020" max="2099" required>
+          </div>
+          <div class="field">
+            <label>Rentang Data — Tahun Selesai</label>
+            <input type="number" name="selesai" value="<%= range.selesai %>" min="2020" max="2099" required>
+          </div>
+          <button class="btn" type="submit">Simpan Pengaturan DB</button>
+        </form>
+        <p class="text-muted" style="font-size:0.78rem;margin:0.75rem 0 0">
+          Penulisan data baru akan menggunakan <strong>gudang-<%= activeDbYear %>.sqlite</strong>, sedangkan pencarian lintas tahun akan memindai rentang <strong><%= range.mulai %>–<%= range.selesai %></strong>.
+        </p>
+      </div>
+
+      <!-- Tambah Database Baru -->
+      <div class="rk-step-card" style="margin-bottom:0">
+        <div class="rk-step-head">
+          <span class="rk-step-title">Tambah Database Tahun Baru</span>
+        </div>
+        <form method="post" action="/gudang/admin/control/database/create" class="form-grid">
+          <div class="field">
+            <label>Tahun Database Baru</label>
+            <input type="number" name="new_year" value="<%= (existingDbYears[0] || new Date().getFullYear()) + 1 %>" min="2020" max="2099" required>
+          </div>
+          <div class="field" style="justify-content:flex-end">
+            <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;font-weight:500">
+              <input type="checkbox" name="set_as_active" value="1" style="width:auto;min-height:auto">
+              Langsung jadikan database digunakan
+            </label>
+          </div>
+          <button class="btn btn-success" type="submit">+ Buat Database Baru</button>
+        </form>
+        <p class="text-muted" style="font-size:0.78rem;margin:0.75rem 0 0">
+          Otomatis membuat file <code>data/gudang/&lt;tahun&gt;/gudang-&lt;tahun&gt;.sqlite</code> lengkap dengan seluruh tabel operasional.
+        </p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Database</th><th>Lokasi File</th><th class="num">Ukuran</th><th>Terakhir Diubah</th></tr>
+        </thead>
+        <tbody>
+          <% dbFiles.forEach(function(f) { %>
+            <tr>
+              <td>
+                <strong><%= f.name %></strong>
+                <% if (f.name === 'gudang-' + activeDbYear + '.sqlite') { %>
+                  <span class="status-text status-ok" style="margin-left:0.4rem">· Digunakan</span>
+                <% } %>
+              </td>
+              <td class="mono" style="font-size:0.78rem"><%= f.relPath %></td>
+              <td class="num"><%= f.sizeKb %> KB</td>
+              <td class="mono text-muted" style="font-size:0.78rem"><%= fmtDate(f.mtime) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+  <% } else if (section === 'backup') { %>
+    <div class="section-bar">
+      <div>
+        <h2>Cadangan Basis Data (Snapshot)</h2>
+        <div class="page-sub">File cadangan otomatis disimpan dan diorganisir di folder <code>data/backups/</code>.</div>
+      </div>
+      <form method="post" action="/gudang/admin/control/backup/create">
+        <input type="hidden" name="tahun" value="<%= tahun %>">
+        <button class="btn btn-success" type="submit">Buat Backup Tahun <%= tahun %></button>
+      </form>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Nama File Backup</th><th class="num">Ukuran</th><th>Waktu Dibuat</th></tr></thead>
+        <tbody>
+          <% if (!backups.length) { %>
+            <tr><td colspan="3" class="text-muted">Belum ada file backup di <code>data/backups/</code>.</td></tr>
+          <% } %>
+          <% backups.forEach(function(b) { %>
+            <tr>
+              <td class="mono"><%= b.name %></td>
+              <td class="num"><%= b.sizeKb %> KB</td>
+              <td class="mono text-muted" style="font-size:0.78rem"><%= fmtDate(b.mtime) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+  <% } else if (section === 'arsip') { %>
+    <div class="section-bar">
+      <div>
+        <h2>Arsip Data Tahunan</h2>
+        <div class="page-sub">Ringkasan data operasional per tahun yang tersedia di dalam <code>data/gudang/</code>.</div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tahun</th><th>File Database</th><th class="num">Rencana Kerja</th><th class="num">Realisasi</th><th>Aksi</th></tr></thead>
+        <tbody>
+          <% archiveRows.forEach(function(a) { %>
+            <tr>
+              <td class="mono"><strong><%= a.tahun %></strong></td>
+              <td class="mono">data/gudang/<%= a.tahun %>/gudang-<%= a.tahun %>.sqlite</td>
+              <td class="num"><%= fmtNum(a.plans) %></td>
+              <td class="num"><%= fmtNum(a.realisasi) %></td>
+              <td><a class="btn btn-sm btn-secondary" href="/gudang/admin/?tahun=<%= a.tahun %>">Buka Tahun <%= a.tahun %></a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+  <% } else if (section === 'konfigurasi') { %>
+    <div class="section-bar">
+      <div>
+        <h2>Konfigurasi Sistem Global</h2>
+        <div class="page-sub">Atur format tanggal global WebGudang, periode tracking bulanan, dan mode perbandingan realisasi.</div>
+      </div>
+    </div>
+    <form method="post" action="/gudang/admin/control/konfigurasi/save" style="max-width:560px;display:flex;flex-direction:column;gap:1rem">
+      <div class="field">
+        <label for="cfgDateFmt">Format Tanggal Global</label>
+        <input id="cfgDateFmt" type="text" name="gudang_date_format" value="<%= configs.gudang_date_sample %>" placeholder="Contoh: 2026.12.19 atau 19/12/2026 atau YYYY.MM.DD" required>
+        <span class="text-muted" style="font-size:0.78rem">
+          Masukkan contoh tanggal (misal <code class="mono">2026.12.19</code> atau <code class="mono">19/12/2026</code>) atau pola (<code class="mono">YYYY.MM.DD</code>, <code class="mono">DD-MM-YYYY</code>).
+          Pola aktif saat ini: <strong class="mono"><%= configs.gudang_date_format %></strong> (contoh tampil: <strong class="mono"><%= configs.gudang_date_sample %></strong>).
+        </span>
+      </div>
+      <div class="field">
+        <label>Periode Tracking Bulanan</label>
+        <select name="gudang_tracking_period">
+          <option value="26-25" <%= configs.gudang_tracking_period === '26-25' ? 'selected' : '' %>>Cutoff 26–25</option>
+          <option value="calendar" <%= configs.gudang_tracking_period === 'calendar' ? 'selected' : '' %>>Kalender (1–31)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Mode Perbandingan Realisasi</label>
+        <select name="gudang_realisasi_compare_mode">
+          <option value="both" <%= configs.gudang_realisasi_compare_mode === 'both' ? 'selected' : '' %>>RKT &amp; Tabur</option>
+          <option value="rkt" <%= configs.gudang_realisasi_compare_mode === 'rkt' ? 'selected' : '' %>>RKT saja</option>
+          <option value="tabur" <%= configs.gudang_realisasi_compare_mode === 'tabur' ? 'selected' : '' %>>Tabur saja</option>
+        </select>
+      </div>
+      <div>
+        <button class="btn btn-success" type="submit">Simpan Konfigurasi</button>
+      </div>
+    </form>
+  <% } %>
+</div>
+
+<%- include('../../partials/gudang-footer') %>

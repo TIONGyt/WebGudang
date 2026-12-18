@@ -1,0 +1,454 @@
+<%- include('../../partials/gudang-header', { title: 'Rencana Kerja', nav, user, tahun, years }) %>
+
+<div class="page-head">
+  <div>
+    <h1>Rencana Kerja (<%= tahun %>)</h1>
+    <div class="page-sub">Perencanaan RKT &amp; Tabur terstruktur, pembagi material khusus, dosis per Tahun Tanam dengan Kode Aktivitas WBS otomatis, serta ekspor/impor Excel</div>
+  </div>
+  <div class="page-actions">
+    <button class="btn" type="button" onclick="var el=document.getElementById('rkFormSurface');el.style.display=el.style.display==='none'?'block':'none'">
+      <%= editPlan ? 'Tutup Form Edit' : 'Buat Rencana Kerja' %>
+    </button>
+  </div>
+</div>
+
+<% const fp = editPlan || null; %>
+<div id="rkFormSurface" class="surface" style="display:<%= fp ? 'block' : 'none' %>">
+  <div class="section-bar">
+    <div>
+      <h2><%= fp ? ('Edit Rencana Kerja — ' + fp.nama) : 'Buat Rencana Kerja Baru' %></h2>
+      <div class="page-sub">Susunan 3 langkah agar perhitungan RKT, pembagi material khusus, dan dosis per Tahun Tanam selalu rapi tanpa konflik.</div>
+    </div>
+    <% if (fp) { %>
+      <a class="btn btn-sm btn-secondary" href="/gudang/admin/master/rencana_kerja/?tahun=<%= tahun %>">Batal Edit</a>
+    <% } else { %>
+      <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('rkFormSurface').style.display='none'">Tutup</button>
+    <% } %>
+  </div>
+
+  <form method="post" action="<%= fp ? '/gudang/admin/master/rencana_kerja/update.php' : '/gudang/admin/master/rencana_kerja/create.php' %>">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <% if (fp) { %><input type="hidden" name="id" value="<%= fp.id %>"><% } %>
+
+    <!-- LANGKAH 1 -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <span class="rk-step-title">1. Identitas Rencana, Material &amp; Lokasi SLOC</span>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Nama Rencana Kerja</label>
+          <input type="text" name="nama" required value="<%= fp ? fp.nama : '' %>" placeholder="Contoh: UREA1, MOP2, RP">
+        </div>
+        <div class="field">
+          <label>Tanggal Rencana</label>
+          <input type="date" name="tanggal_rencana" value="<%= fp ? (fp.tanggal_rencana || (tahun + '-01-01')) : (tahun + '-01-01') %>">
+        </div>
+        <div class="field">
+          <label>Doc Header (SAP)</label>
+          <input type="text" name="doc_header" value="<%= fp ? (fp.doc_header || '') : '' %>" placeholder="2026T1">
+        </div>
+        <div class="field">
+          <label>Material</label>
+          <select name="material_id" required>
+            <option value="">-- Pilih Material --</option>
+            <% materials.forEach(function(m) { %>
+              <option value="<%= m.id %>" <%= fp && Number(fp.material_id) === Number(m.id) ? 'selected' : '' %>><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label>Cakupan BArea (Opsional)</label>
+          <select name="barea_id">
+            <option value="">Semua BArea / Divisi</option>
+            <% bareas.forEach(function(b) { %>
+              <option value="<%= b.id %>" <%= fp && Number(fp.barea_id) === Number(b.id) ? 'selected' : '' %>><%= b.kode %> — <%= b.nama %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label>Mode SLOC</label>
+          <select name="sloc_mode" id="rkSlocMode" onchange="document.getElementById('rkSlocFixedWrap').style.display = this.value === 'fixed' ? 'flex' : 'none'">
+            <option value="fixed" <%= !fp || fp.sloc_mode === 'fixed' ? 'selected' : '' %>>SLOC Tetap (Fixed)</option>
+            <option value="barea" <%= fp && fp.sloc_mode === 'barea' ? 'selected' : '' %>>Ikut SLOC per Blok / BArea</option>
+          </select>
+        </div>
+        <div class="field" id="rkSlocFixedWrap" style="display:<%= !fp || fp.sloc_mode === 'fixed' ? 'flex' : 'none' %>">
+          <label>Kode SLOC Tetap</label>
+          <input type="text" name="sloc_fixed" list="slocCodeList" value="<%= fp ? (fp.sloc_fixed || 'RM20') : 'RM20' %>" placeholder="RM20">
+          <datalist id="slocCodeList">
+            <% slocs.forEach(function(s) { %><option value="<%= s.kode %>"><%= s.nama %></option><% }) %>
+          </datalist>
+        </div>
+      </div>
+    </div>
+
+    <!-- LANGKAH 2 -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <span class="rk-step-title">2. Rumus Perhitungan RKT &amp; Pembulatan Tabur</span>
+        <span class="text-muted" style="font-size:0.78rem">Material khusus mendukung pembagi: Populasi × Dosis ÷ (Nilai Pembagi)</span>
+      </div>
+
+      <div class="rk-formula-box" id="rkFormulaPreview">
+        <strong>Rumus Aktif:</strong>
+        <span class="mono" id="rkFormulaText">RKT = (Populasi × Dosis) × 100% · Tabur dibulatkan ke kelipatan 50</span>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Basis Populasi</label>
+          <select name="populasi_jenis" id="rkPopJenis" onchange="updateFormulaPreview()">
+            <option value="dabeo" <%= !fp || fp.populasi_jenis === 'dabeo' ? 'selected' : '' %>>Populasi Dabeo</option>
+            <option value="statement" <%= fp && fp.populasi_jenis === 'statement' ? 'selected' : '' %>>Populasi Hektar Statement</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Pemisah / Pembagi Material Khusus</label>
+          <select name="operator" id="rkOperator" onchange="syncOperatorField()">
+            <option value="none" <%= !fp || !fp.operator || fp.operator === 'none' || Number(fp.operator_nilai || 0) === 0 ? 'selected' : '' %>>Standar (Populasi × Dosis)</option>
+            <option value="/" <%= fp && fp.operator === '/' && Number(fp.operator_nilai || 0) > 0 ? 'selected' : '' %>>Material Khusus — Bagi ( / )</option>
+            <option value="x" <%= fp && fp.operator === 'x' && Number(fp.operator_nilai || 0) > 0 ? 'selected' : '' %>>Faktor Pengali ( × )</option>
+            <option value="+" <%= fp && fp.operator === '+' && Number(fp.operator_nilai || 0) > 0 ? 'selected' : '' %>>Penambah ( + )</option>
+            <option value="-" <%= fp && fp.operator === '-' && Number(fp.operator_nilai || 0) > 0 ? 'selected' : '' %>>Pengurang ( - )</option>
+          </select>
+        </div>
+        <div class="field" id="rkOpValWrap">
+          <label id="rkOpValLabel">Nilai Pembagi / Pemisah</label>
+          <input type="number" step="0.0001" min="0" name="operator_nilai" id="rkOperatorNilai" value="<%= fp ? (fp.operator_nilai ?? 0) : 0 %>" oninput="updateFormulaPreview()" placeholder="Contoh: 1000 atau 50">
+        </div>
+        <div class="field">
+          <label>Persentase RKT (%)</label>
+          <input type="number" step="0.01" min="0" name="persentase_rkt" id="rkPersen" value="<%= fp ? (fp.persentase_rkt ?? 100) : 100 %>" oninput="updateFormulaPreview()">
+        </div>
+        <div class="field">
+          <label>Pembulatan Tabur (Kelipatan)</label>
+          <input type="number" step="0.1" min="0" name="pembulatan" id="rkPembulatan" value="<%= fp ? (fp.pembulatan ?? 50) : 50 %>" oninput="updateFormulaPreview()">
+        </div>
+      </div>
+    </div>
+
+    <!-- LANGKAH 3 -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <div>
+          <span class="rk-step-title">3. Dosis &amp; Kode Aktivitas (WBS Suffix) per Tahun Tanam</span>
+          <div class="page-sub" style="margin-top:0.15rem">Kode Aktivitas terisi otomatis saat Dosis diinput (contoh: dosis <strong>1.25</strong> → <span class="mono">-12-40</span>), namun tetap bisa diubah manual.</div>
+        </div>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+          <button class="btn btn-sm btn-secondary" type="button" onclick="var r=document.getElementById('dosisRefBox');r.style.display=r.style.display==='none'?'block':'none'">Tabel Referensi Kode</button>
+          <button class="btn btn-sm" type="button" onclick="addTahunTanamRow()">+ Tambah Tahun Tanam</button>
+        </div>
+      </div>
+
+      <div id="dosisRefBox" class="panel-drawer" style="display:none;font-size:0.78rem">
+        <strong>Aturan Otomatis Dosis → Kode Aktivitas (Suffix WBS):</strong>
+        <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-top:0.45rem">
+          <% dosisKodeTable.forEach(function(item) { %>
+            <span class="mono" style="padding:0.18rem 0.45rem;border:1px solid var(--border);border-radius:4px;background:var(--bg-surface)">≤ <%= item.max %> → <strong><%= item.kode %></strong></span>
+          <% }) %>
+        </div>
+      </div>
+
+      <div id="ttRulesContainer" style="display:flex;flex-direction:column;gap:0.55rem">
+        <% const initRules = (fp && fp.tt_rules && fp.tt_rules.length) ? fp.tt_rules : [{ tahun_tanam: null, dosis: 1.25, kode_aktivitas: '-12-40' }]; %>
+        <% initRules.forEach(function(rule) { %>
+          <div class="tt-rule-row panel-drawer" style="margin:0;padding:0.7rem;display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(120px,0.8fr) minmax(160px,1fr) auto;gap:0.65rem;align-items:end">
+            <div class="field">
+              <label>Tahun Tanam</label>
+              <select name="tt_tahun_tanam[]">
+                <option value="">Semua Tahun Tanam (Default)</option>
+                <% tahunTanamList.forEach(function(tt) { %>
+                  <option value="<%= tt %>" <%= rule.tahun_tanam && Number(rule.tahun_tanam) === Number(tt) ? 'selected' : '' %>>Tahun Tanam <%= tt %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="field">
+              <label>Dosis</label>
+              <input type="number" step="0.001" min="0.001" name="tt_dosis[]" class="tt-dosis-input" value="<%= rule.dosis %>" required oninput="handleDosisChange(this)">
+            </div>
+            <div class="field">
+              <label>Kode Aktivitas (Otomatis / Manual)</label>
+              <input type="text" name="tt_kode_aktivitas[]" class="tt-kode-input mono" value="<%= rule.kode_aktivitas || '' %>" placeholder="-12-40" oninput="this.dataset.manual='1'">
+            </div>
+            <button class="btn btn-sm btn-danger" type="button" onclick="removeTahunTanamRow(this)">Hapus</button>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem">
+      <% if (fp) { %>
+        <label style="display:inline-flex;align-items:center;gap:0.45rem;font-size:0.84rem;color:var(--text-secondary)">
+          <input type="checkbox" name="regenerate_bloks" value="1" checked style="width:auto;min-height:auto">
+          Hitung ulang RKT, Tabur, dan WBS blok otomatis setelah simpan
+        </label>
+      <% } else { %>
+        <span class="text-muted" style="font-size:0.82rem">Blok rencana kerja akan dibuat otomatis sesuai rumus RKT &amp; daftar dosis Tahun Tanam di atas.</span>
+      <% } %>
+      <button class="btn btn-success" type="submit"><%= fp ? 'Simpan Perubahan & Hitung Ulang' : 'Simpan Rencana Kerja' %></button>
+    </div>
+  </form>
+</div>
+
+<div class="surface">
+  <div class="section-bar">
+    <h2>Daftar Rencana Kerja Aktif (<%= tahun %>)</h2>
+    <div class="meta-inline"><span><%= fmtNum(plans.length) %> rencana</span></div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nama Rencana</th>
+          <th>Tanggal / Header</th>
+          <th>Material</th>
+          <th>Rumus RKT &amp; Tahun Tanam</th>
+          <th>SLOC</th>
+          <th class="num">Blok</th>
+          <th class="num">Total RKT</th>
+          <th class="num">Total Tabur</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!plans.length) { %>
+          <tr><td colspan="9" class="text-muted">Belum ada rencana kerja untuk tahun <%= tahun %>.</td></tr>
+        <% } %>
+        <% plans.forEach(function(p) { %>
+          <tr>
+            <td><strong><%= p.nama %></strong></td>
+            <td class="mono" style="font-size:0.8rem">
+              <%= p.tanggal_rencana ? fmtDate(p.tanggal_rencana) : '-' %><br>
+              <span class="text-muted"><%= p.doc_header || '-' %></span>
+            </td>
+            <td><%= p.material_nama %></td>
+            <td style="font-size:0.8rem">
+              <div>
+                Pop: <strong><%= p.populasi_jenis %></strong>
+                <% if (p.operator && p.operator !== 'none' && Number(p.operator_nilai) !== 0) { %>
+                  · Pemisah: <span class="mono"><%= p.operator %> <%= p.operator_nilai %></span>
+                <% } %>
+                · RKT <%= p.persentase_rkt %>% · Bulat <%= p.pembulatan %>
+              </div>
+              <div class="text-muted" style="margin-top:0.2rem">
+                <% if (p.tt_rules && p.tt_rules.length) { %>
+                  <%= p.tt_rules.map(r => (r.tahun_tanam ? 'TT ' + r.tahun_tanam : 'Semua TT') + ': ' + r.dosis + (r.kode_aktivitas ? ' (' + r.kode_aktivitas + ')' : '')).join(' · ') %>
+                <% } else { %>
+                  Dosis default: <%= p.dosis %>
+                <% } %>
+              </div>
+            </td>
+            <td class="mono"><%= p.sloc_mode === 'fixed' ? (p.sloc_fixed || 'RM20') : 'Per BArea' %></td>
+            <td class="num"><%= fmtNum(p.blok_count) %></td>
+            <td class="num"><%= fmtQty(p.total_rkt) %></td>
+            <td class="num"><strong><%= fmtQty(p.total_tabur) %></strong></td>
+            <td style="white-space:nowrap">
+              <a class="btn btn-sm btn-secondary" href="/gudang/admin/master/rencana_kerja/?tahun=<%= tahun %>&id=<%= p.id %>">Detail Blok</a>
+              <a class="btn btn-sm btn-secondary" href="/gudang/admin/master/rencana_kerja/?tahun=<%= tahun %>&edit=<%= p.id %>">Edit</a>
+              <form method="post" action="/gudang/admin/master/rencana_kerja/delete.php" style="display:inline" onsubmit="return confirm('Hapus rencana kerja <%= p.nama %>?')">
+                <input type="hidden" name="tahun" value="<%= tahun %>">
+                <input type="hidden" name="id" value="<%= p.id %>">
+                <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<% if (selectedPlan) { %>
+<div class="surface">
+  <div class="section-bar">
+    <div>
+      <h2>Detail Blok — <%= selectedPlan.nama %></h2>
+      <div class="page-sub">Material: <%= selectedPlan.material_nama %> · <%= fmtNum(selectedBloks.length) %> blok ditampilkan</div>
+    </div>
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+      <form method="post" action="/gudang/admin/master/rencana_kerja/regenerate.php" style="display:inline">
+        <input type="hidden" name="tahun" value="<%= tahun %>">
+        <input type="hidden" name="id" value="<%= selectedPlan.id %>">
+        <button class="btn btn-sm btn-secondary" type="submit">Hitung Ulang Blok</button>
+      </form>
+      <a class="btn btn-sm btn-secondary" href="/gudang/admin/master/rencana_kerja/export.xlsx?tahun=<%= tahun %>&id=<%= selectedPlan.id %>">Ekspor Excel (Template)</a>
+      <button class="btn btn-sm btn-secondary" type="button" onclick="var el=document.getElementById('importRkbBox');el.style.display=el.style.display==='none'?'block':'none'">Impor Excel</button>
+      <a class="btn btn-sm btn-secondary" href="/gudang/admin/master/rencana_kerja/?tahun=<%= tahun %>">Tutup</a>
+    </div>
+  </div>
+
+  <div id="importRkbBox" class="panel-drawer" style="display:none">
+    <div class="page-sub" style="margin:0 0 0.5rem">Impor kembali file Excel hasil ekspor detail blok di atas untuk memperbarui Dosis, RKT, Tabur, atau WBS secara massal.</div>
+    <form method="post" action="/gudang/admin/master/rencana_kerja/import.xlsx" enctype="multipart/form-data" class="import-inline-form">
+      <input type="hidden" name="tahun" value="<%= tahun %>">
+      <input type="hidden" name="rencana_id" value="<%= selectedPlan.id %>">
+      <input type="file" name="file" accept=".xlsx" required>
+      <button class="btn btn-sm btn-success" type="submit">Unggah &amp; Perbarui Blok</button>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Blok</th>
+          <th>BArea</th>
+          <th>SLOC</th>
+          <th class="num">TT</th>
+          <th class="num">Hektar</th>
+          <th class="num">Populasi</th>
+          <th class="num">Dosis</th>
+          <th class="num">RKT</th>
+          <th class="num">Tabur</th>
+          <th class="num">Realisasi</th>
+          <th>WBS</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% selectedBloks.forEach(function(b) { %>
+          <tr>
+            <td class="mono"><strong><%= b.blok_kode %></strong></td>
+            <td><%= b.barea_nama %></td>
+            <td class="mono"><%= b.sloc_kode %></td>
+            <td class="num"><%= b.tahun_tanam || '-' %></td>
+            <td class="num"><%= fmtQty(b.hektar) %></td>
+            <td class="num"><%= fmtNum(b.populasi) %></td>
+            <td class="num"><%= fmtQty(b.dosis) %></td>
+            <td class="num"><%= fmtQty(b.rkt) %></td>
+            <td class="num"><%= fmtQty(b.tabur) %></td>
+            <td class="num"><strong><%= fmtQty(b.realisasi_qty) %></strong></td>
+            <td class="mono" style="font-size:0.76rem"><%= b.wbs || '-' %></td>
+            <td style="white-space:nowrap">
+              <button class="btn btn-sm btn-secondary" type="button" onclick="var tr=document.getElementById('edit-rkb-<%= b.id %>');tr.style.display=tr.style.display==='none'?'table-row':'none'">Edit</button>
+              <form method="post" action="/gudang/admin/master/rencana_kerja/blok-delete.php" style="display:inline" onsubmit="return confirm('Keluarkan blok <%= b.blok_kode %> dari rencana ini?')">
+                <input type="hidden" name="tahun" value="<%= tahun %>">
+                <input type="hidden" name="rencana_id" value="<%= selectedPlan.id %>">
+                <input type="hidden" name="rkb_id" value="<%= b.id %>">
+                <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
+              </form>
+            </td>
+          </tr>
+          <tr id="edit-rkb-<%= b.id %>" style="display:none;background:var(--bg-subtle)">
+            <td colspan="12">
+              <form method="post" action="/gudang/admin/master/rencana_kerja/blok-update.php" class="form-grid" style="padding:0.5rem 0">
+                <input type="hidden" name="tahun" value="<%= tahun %>">
+                <input type="hidden" name="rencana_id" value="<%= selectedPlan.id %>">
+                <input type="hidden" name="rkb_id" value="<%= b.id %>">
+                <div class="field"><label>Dosis</label><input type="number" step="0.001" name="dosis" value="<%= b.dosis ?? 0 %>"></div>
+                <div class="field"><label>RKT</label><input type="number" step="0.01" name="rkt" value="<%= b.rkt ?? 0 %>"></div>
+                <div class="field"><label>Tabur</label><input type="number" step="0.01" name="tabur" value="<%= b.tabur ?? 0 %>"></div>
+                <div class="field"><label>WBS</label><input type="text" name="wbs" value="<%= b.wbs || '' %>"></div>
+                <button class="btn btn-sm btn-success" type="submit">Simpan</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<% } %>
+
+<template id="ttRuleTemplate">
+  <div class="tt-rule-row panel-drawer" style="margin:0;padding:0.7rem;display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(120px,0.8fr) minmax(160px,1fr) auto;gap:0.65rem;align-items:end">
+    <div class="field">
+      <label>Tahun Tanam</label>
+      <select name="tt_tahun_tanam[]">
+        <option value="">Semua Tahun Tanam (Default)</option>
+        <% tahunTanamList.forEach(function(tt) { %>
+          <option value="<%= tt %>">Tahun Tanam <%= tt %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="field">
+      <label>Dosis</label>
+      <input type="number" step="0.001" min="0.001" name="tt_dosis[]" class="tt-dosis-input" value="1" required oninput="handleDosisChange(this)">
+    </div>
+    <div class="field">
+      <label>Kode Aktivitas (Otomatis / Manual)</label>
+      <input type="text" name="tt_kode_aktivitas[]" class="tt-kode-input mono" value="-12-39" placeholder="-12-39" oninput="this.dataset.manual='1'">
+    </div>
+    <button class="btn btn-sm btn-danger" type="button" onclick="removeTahunTanamRow(this)">Hapus</button>
+  </div>
+</template>
+
+<script>
+  var DOSIS_KODE_RULES = <%- JSON.stringify(dosisKodeTable) %>;
+
+  function dosisToKode(val) {
+    var d = parseFloat(val);
+    if (!isFinite(d) || d <= 0) return '';
+    for (var i = 0; i < DOSIS_KODE_RULES.length; i++) {
+      if (d <= DOSIS_KODE_RULES[i].max + 1e-9) return DOSIS_KODE_RULES[i].kode;
+    }
+    return '-12-46';
+  }
+
+  function handleDosisChange(inputEl) {
+    var row = inputEl.closest('.tt-rule-row');
+    if (!row) return;
+    var kodeInput = row.querySelector('.tt-kode-input');
+    if (!kodeInput) return;
+    var autoKode = dosisToKode(inputEl.value);
+    // Always update automatically on dosis input unless user explicitly wants to overwrite afterward
+    kodeInput.value = autoKode;
+    kodeInput.dataset.manual = '';
+  }
+
+  function syncOperatorField() {
+    var op = document.getElementById('rkOperator').value;
+    var wrap = document.getElementById('rkOpValWrap');
+    var label = document.getElementById('rkOpValLabel');
+    var inp = document.getElementById('rkOperatorNilai');
+    if (op === 'none') {
+      wrap.style.opacity = '0.5';
+      inp.value = 0;
+      inp.readOnly = true;
+      label.textContent = 'Nilai Pembagi / Pemisah (Nonaktif)';
+    } else {
+      wrap.style.opacity = '1';
+      inp.readOnly = false;
+      if (op === '/') label.textContent = 'Nilai Pembagi Material Khusus (÷)';
+      else if (op === 'x') label.textContent = 'Nilai Pengali (×)';
+      else if (op === '+') label.textContent = 'Nilai Penambah (+)';
+      else label.textContent = 'Nilai Pengurang (-)';
+    }
+    updateFormulaPreview();
+  }
+
+  function updateFormulaPreview() {
+    var pop = document.getElementById('rkPopJenis').value === 'statement' ? 'Pop. Statement' : 'Pop. Dabeo';
+    var op = document.getElementById('rkOperator').value;
+    var opVal = parseFloat(document.getElementById('rkOperatorNilai').value || '0') || 0;
+    var pct = parseFloat(document.getElementById('rkPersen').value || '100') || 100;
+    var bulat = parseFloat(document.getElementById('rkPembulatan').value || '0') || 0;
+
+    var expr = pop + ' × Dosis';
+    if (op !== 'none' && opVal !== 0) {
+      expr = '(' + expr + ' ' + (op === '/' ? '÷' : op) + ' ' + opVal + ')';
+    }
+    var txt = 'RKT = ' + expr + (pct !== 100 ? (' × ' + pct + '%') : '');
+    txt += bulat > 0 ? ('  ·  Tabur = kelipatan ' + bulat) : '  ·  Tabur = RKT (tanpa pembulatan)';
+    var el = document.getElementById('rkFormulaText');
+    if (el) el.textContent = txt;
+  }
+
+  function addTahunTanamRow() {
+    var tpl = document.getElementById('ttRuleTemplate');
+    var container = document.getElementById('ttRulesContainer');
+    if (tpl && container) container.appendChild(tpl.content.cloneNode(true));
+  }
+
+  function removeTahunTanamRow(btn) {
+    var container = document.getElementById('ttRulesContainer');
+    if (container && container.querySelectorAll('.tt-rule-row').length > 1) {
+      btn.closest('.tt-rule-row').remove();
+    }
+  }
+
+  syncOperatorField();
+</script>
+
+<%- include('../../partials/gudang-footer') %>

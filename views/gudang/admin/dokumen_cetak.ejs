@@ -1,0 +1,81 @@
+<%- include('../../partials/gudang-header', { title: 'Surat Jalan — ' + doc.document_code, nav, user, tahun, years }) %>
+
+<div class="page-head">
+  <div>
+    <h1>Surat Jalan / Berita Acara Penerimaan</h1>
+    <div class="page-sub">Nomor Dokumen: <span class="mono"><strong><%= doc.document_code %></strong></span> · Tanggal: <span class="mono"><%= fmtDate(doc.transaction_date || doc.created_at.slice(0,10)) %></span></div>
+  </div>
+  <div class="page-actions">
+    <button class="btn" type="button" onclick="window.print()">Cetak Dokumen</button>
+    <a class="btn btn-secondary" href="/gudang/admin/transaksi/?tahun=<%= tahun %>">Kembali</a>
+  </div>
+</div>
+
+<div class="surface">
+  <div class="kpi-strip" style="margin-bottom:1.25rem">
+    <div class="kpi-item">
+      <div class="kpi-label">Pengirim (<%= doc.sender_type %>)</div>
+      <div class="kpi-value" style="font-size:1.1rem"><%= doc.sender_name %></div>
+      <div class="kpi-meta">SLOC: <%= doc.sender_sloc_label %></div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Penerima (<%= doc.receiver_type %>)</div>
+      <div class="kpi-value" style="font-size:1.1rem"><%= doc.receiver_name %></div>
+      <div class="kpi-meta">SLOC: <%= doc.receiver_sloc_label %></div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Dicatat Oleh</div>
+      <div class="kpi-value" style="font-size:1.1rem"><%= doc.actor_user_name || '-' %></div>
+      <div class="kpi-meta"><%= fmtDate(doc.created_at) %></div>
+    </div>
+  </div>
+
+  <% if (doc.keterangan) { %>
+    <p style="margin:0 0 1rem;font-size:0.88rem"><strong>Keterangan:</strong> <%= doc.keterangan %></p>
+  <% } %>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:50px">No</th>
+          <th>Kode Material</th>
+          <th>Nama Material</th>
+          <th class="num">Jumlah</th>
+          <th>Satuan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% items.forEach(function(it, idx) { %>
+          <tr>
+            <td class="mono"><%= idx + 1 %></td>
+            <td class="mono"><%= it.material_kode %></td>
+            <td><strong><%= it.material_nama %></strong></td>
+            <td class="num"><strong><%= fmtQty(it.jumlah) %></strong></td>
+            <td class="mono"><%= it.satuan || '-' %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem;margin-top:2.5rem;text-align:center;font-size:0.84rem">
+    <div>
+      <div>Diserahkan Oleh,</div>
+      <div style="height:64px"></div>
+      <div style="border-top:1px solid var(--border);padding-top:0.35rem"><strong><%= doc.sender_name %></strong></div>
+    </div>
+    <div>
+      <div>Diperiksa / Dicatat Oleh,</div>
+      <div style="height:64px"></div>
+      <div style="border-top:1px solid var(--border);padding-top:0.35rem"><strong><%= doc.actor_user_name || '-' %></strong></div>
+    </div>
+    <div>
+      <div>Diterima Oleh,</div>
+      <div style="height:64px"></div>
+      <div style="border-top:1px solid var(--border);padding-top:0.35rem"><strong><%= doc.receiver_name %></strong></div>
+    </div>
+  </div>
+</div>
+
+<%- include('../../partials/gudang-footer') %>
