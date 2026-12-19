@@ -216,15 +216,6 @@
 
     <% trackingItems.forEach(function(tf) { %>
       <div class="tracking-matrix-card">
-        <form id="del-track-<%= tf.form_id %>"
-              method="post"
-              action="/gudang/admin/laporan/tracking/delete-form"
-              style="display:none"
-              onsubmit="return confirm('Hapus tabel tracking &quot;<%= tf.nama %>&quot; beserta data RKT dan pilihan rencana kerjanya?')">
-          <input type="hidden" name="tahun" value="<%= tahun %>">
-          <input type="hidden" name="form_id" value="<%= tf.form_id %>">
-        </form>
-
         <form id="track-form-<%= tf.form_id %>"
               class="js-tracking-form"
               method="post"
@@ -239,9 +230,11 @@
                   <th class="tm-head-name">
                     <div class="tm-name-cell">
                       <span class="tm-name-text" title="<%= tf.nama %>"><%= tf.nama %></span>
-                      <button type="submit"
-                              form="del-track-<%= tf.form_id %>"
+                      <button type="button"
                               class="tm-del-btn"
+                              data-form-id="<%= tf.form_id %>"
+                              data-form-name="<%= tf.nama %>"
+                              onclick="openDeleteTrackingModal(this)"
                               title="Hapus tracking <%= tf.nama %>"
                               aria-label="Hapus tracking <%= tf.nama %>">&times;</button>
                     </div>
@@ -397,6 +390,27 @@
             <button type="submit" class="btn btn-sm btn-secondary" onclick="document.getElementById('rpApplyScope').value='all'">Terapkan ke Semua Bulan (Jan–Des)</button>
             <button type="submit" class="btn btn-sm btn-success" onclick="document.getElementById('rpApplyScope').value='month'">Simpan Bulan Ini</button>
           </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Shared Modal: Konfirmasi Hapus Tracking -->
+  <div id="deleteTrackingBackdrop" class="tm-modal-backdrop" onclick="if(event.target===this)closeDeleteTrackingModal()">
+    <div class="tm-modal" style="max-width:420px" role="dialog" aria-modal="true" aria-labelledby="deleteTrackingTitle">
+      <div class="tm-modal-head">
+        <div>
+          <h3 id="deleteTrackingTitle" style="margin:0">Hapus Tracking</h3>
+          <div id="deleteTrackingDesc" class="page-sub" style="margin:0.2rem 0 0">Data RKT dan pilihan rencana kerja pada tabel ini akan dihapus.</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closeDeleteTrackingModal()" aria-label="Tutup">&times;</button>
+      </div>
+      <form method="post" action="/gudang/admin/laporan/tracking/delete-form">
+        <input type="hidden" name="tahun" value="<%= tahun %>">
+        <input type="hidden" name="form_id" id="dtFormId" value="">
+        <div class="tm-modal-foot">
+          <button type="button" class="btn btn-sm btn-secondary" onclick="closeDeleteTrackingModal()">Batal</button>
+          <button type="submit" class="btn btn-sm btn-danger">Ya, Hapus Tracking</button>
         </div>
       </form>
     </div>
@@ -562,8 +576,25 @@
         document.getElementById('riilPickerBackdrop').classList.remove('is-open');
       };
 
+      window.openDeleteTrackingModal = function (btn) {
+        var formId = btn.getAttribute('data-form-id') || '';
+        var formName = btn.getAttribute('data-form-name') || '';
+        document.getElementById('dtFormId').value = formId;
+        document.getElementById('deleteTrackingTitle').textContent = 'Hapus "' + formName + '"?';
+        document.getElementById('deleteTrackingDesc').textContent =
+          'Tabel tracking "' + formName + '" beserta target RKT dan pilihan rencana kerjanya akan dihapus.';
+        document.getElementById('deleteTrackingBackdrop').classList.add('is-open');
+      };
+
+      window.closeDeleteTrackingModal = function () {
+        document.getElementById('deleteTrackingBackdrop').classList.remove('is-open');
+      };
+
       document.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape') window.closeRiilPicker();
+        if (ev.key === 'Escape') {
+          window.closeRiilPicker();
+          window.closeDeleteTrackingModal();
+        }
       });
     })();
   </script>

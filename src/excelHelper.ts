@@ -588,7 +588,7 @@ export async function buildTrackingMatrixWorkbookBuffer(options: {
   // Row 1: Title Banner
   ws.mergeCells(1, 1, 1, colCount);
   const tCell = ws.getCell(1, 1);
-  tCell.value = `TRACKING AKTIVITAS RENCANA KERJA — TAHUN ${options.tahun}`;
+  tCell.value = `TRACKING AKTIVITAS — TAHUN ${options.tahun}`;
   tCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: EXCEL_GREEN.textWhite } };
   tCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_GREEN.titleFill } };
   tCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
@@ -597,7 +597,7 @@ export async function buildTrackingMatrixWorkbookBuffer(options: {
   // Row 2: Subtitle
   ws.mergeCells(2, 1, 2, colCount);
   const sCell = ws.getCell(2, 1);
-  sCell.value = `Diekspor pada ${todayFormatted} · Periode cutoff: ${options.trackingPeriod} · Total ${options.items.length} rencana kerja · Edit angka baris RKT lalu impor kembali untuk memperbarui target RKT.`;
+  sCell.value = `Diekspor pada ${todayFormatted} · Periode cutoff: ${options.trackingPeriod} · Total ${options.items.length} tabel tracking · Edit angka baris RKT lalu impor kembali untuk memperbarui target RKT.`;
   sCell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: EXCEL_GREEN.subtitleText } };
   sCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EXCEL_GREEN.subtitleFill } };
   sCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
