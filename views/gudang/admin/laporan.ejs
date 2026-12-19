@@ -148,17 +148,61 @@
   <div class="surface">
     <div class="section-bar">
       <div>
-        <h2>Matriks Tracking Rencana Kerja — RKT vs Riil Bulanan</h2>
-        <div class="page-sub">Periode cutoff: <strong class="mono"><%= trackingPeriod %></strong> · Realisasi dibaca langsung dari Rencana Kerja · Edit angka pada baris <strong>RKT</strong> lalu klik <strong>Simpan RKT</strong>.</div>
+        <h2>Tracking Aktivitas — RKT vs Riil Bulanan</h2>
+        <div class="page-sub">
+          Periode cutoff: <strong class="mono"><%= trackingPeriod %></strong> ·
+          Klik sel pada baris <strong>Riil</strong> tiap bulan untuk memilih 1 atau lebih Rencana Kerja yang dihitung akumulasinya ·
+          Edit baris <strong>RKT</strong> lalu klik <strong>Simpan</strong> di sisi kiri.
+        </div>
       </div>
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
-        <a class="btn btn-sm btn-success" href="/gudang/admin/laporan/tracking/export.xlsx?tahun=<%= tahun %>">Ekspor Semua Tracking (Excel)</a>
+        <button class="btn btn-sm" type="button" onclick="var el=document.getElementById('addTrackingBox');el.style.display=el.style.display==='none'?'block':'none'">+ Tambah Tracking</button>
+        <a class="btn btn-sm btn-secondary" href="/gudang/admin/laporan/tracking/export.xlsx?tahun=<%= tahun %>">Ekspor Semua Tracking (Excel)</a>
         <button class="btn btn-sm btn-secondary" type="button" onclick="var el=document.getElementById('importTrackBox');el.style.display=el.style.display==='none'?'block':'none'">Impor Excel RKT</button>
       </div>
     </div>
 
+    <!-- Drawer: Tambah Tracking Baru -->
+    <div id="addTrackingBox" class="panel-drawer" style="<%= trackingItems.length ? 'display:none' : 'display:block' %>">
+      <div class="section-bar" style="margin-bottom:0.65rem">
+        <div>
+          <h3 style="margin:0">Tambah Tabel Tracking Baru</h3>
+          <div class="page-sub" style="margin:0.15rem 0 0">Wajib tuliskan <strong>Nama Tracking</strong>. Anda juga dapat langsung memilih rencana kerja awal (opsional) atau memilihnya per bulan di baris Riil.</div>
+        </div>
+        <% if (trackingItems.length) { %>
+          <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('addTrackingBox').style.display='none'">Tutup</button>
+        <% } %>
+      </div>
+      <form method="post" action="/gudang/admin/laporan/tracking/create-form">
+        <input type="hidden" name="tahun" value="<%= tahun %>">
+        <div class="form-grid" style="margin-bottom:0.75rem">
+          <div class="field" style="grid-column:span 2">
+            <label>Nama Tracking <span style="color:var(--danger)">*</span></label>
+            <input type="text" name="nama" required placeholder="Contoh: RP, MOP, UREA, BORON, atau nama aktivitas lainnya">
+          </div>
+          <div class="field" style="justify-content:flex-end">
+            <button class="btn btn-success" type="submit">Simpan Tracking</button>
+          </div>
+        </div>
+        <% if (allPlans && allPlans.length) { %>
+          <div>
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-secondary);margin-bottom:0.4rem">Pilih Rencana Kerja Awal untuk Semua Bulan (Opsional — bisa lebih dari 1):</div>
+            <div class="tm-plan-checkgrid">
+              <% allPlans.forEach(function(p) { %>
+                <label class="tm-plan-checkitem">
+                  <input type="checkbox" name="rencana_ids" value="<%= p.id %>">
+                  <span><strong><%= p.nama %></strong> <span class="text-muted" style="font-size:0.74rem">(<%= p.material_label %>)</span></span>
+                </label>
+              <% }) %>
+            </div>
+          </div>
+        <% } %>
+      </form>
+    </div>
+
+    <!-- Drawer: Impor Excel RKT -->
     <div id="importTrackBox" class="panel-drawer" style="display:none">
-      <div class="page-sub" style="margin:0 0 0.5rem">Edit target RKT bulanan pada file hasil <strong>Ekspor Semua Tracking (Excel)</strong> lalu unggah di sini untuk memperbarui semua rencana kerja sekaligus.</div>
+      <div class="page-sub" style="margin:0 0 0.5rem">Edit target RKT bulanan pada file hasil <strong>Ekspor Semua Tracking (Excel)</strong> lalu unggah di sini untuk memperbarui semua tabel tracking sekaligus.</div>
       <form method="post" action="/gudang/admin/laporan/tracking/import.xlsx" enctype="multipart/form-data" class="import-inline-form">
         <input type="hidden" name="tahun" value="<%= tahun %>">
         <input type="file" name="file" accept=".xlsx" required>
@@ -166,68 +210,42 @@
       </form>
     </div>
 
-    <% if (untrackedPlans && untrackedPlans.length) { %>
-      <div class="filter-bar" style="align-items:end">
-        <form method="post" action="/gudang/admin/laporan/tracking/add-plan" style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:end;flex:1">
-          <input type="hidden" name="tahun" value="<%= tahun %>">
-          <div class="field" style="flex:0 1 280px">
-            <label>Tambah Rencana Kerja ke Tracking (<%= untrackedPlans.length %> tersedia)</label>
-            <select name="rencana_id" required>
-              <option value="">-- Pilih Rencana Kerja --</option>
-              <% untrackedPlans.forEach(function(p) { %>
-                <option value="<%= p.id %>"><%= p.nama %></option>
-              <% }) %>
-            </select>
-          </div>
-          <button class="btn btn-sm" type="submit">+ Tambah ke Tracking</button>
-        </form>
-        <% if (untrackedPlans.length > 1) { %>
-          <form method="post" action="/gudang/admin/laporan/tracking/add-all-plans" style="display:inline">
-            <input type="hidden" name="tahun" value="<%= tahun %>">
-            <button class="btn btn-sm btn-secondary" type="submit">+ Tambah Semua (<%= untrackedPlans.length %>)</button>
-          </form>
-        <% } %>
-      </div>
-    <% } %>
-
     <% if (!trackingItems.length) { %>
-      <p class="text-muted">Belum ada tabel tracking yang ditampilkan untuk tahun <%= tahun %>. Gunakan pilihan <strong>Tambah Rencana Kerja ke Tracking</strong> di atas untuk menambahkan.</p>
+      <p class="text-muted" style="margin-top:0.5rem">Belum ada tabel tracking untuk tahun <%= tahun %>. Tambahkan tracking baru menggunakan formulir di atas.</p>
     <% } %>
 
     <% trackingItems.forEach(function(tf) { %>
       <div class="tracking-matrix-card">
-        <div class="tracking-matrix-toolbar">
-          <div class="meta-inline" style="font-size:0.8rem">
-            <span><strong><%= tf.rencana_nama %></strong></span>
-            <span>·</span>
-            <span><%= tf.material_label %></span>
-            <span>·</span>
-            <span>Master RKT: <strong class="mono"><%= fmtQty(tf.master_rkt_total) %> <%= tf.satuan %></strong></span>
-            <span>·</span>
-            <span>Master Tabur: <strong class="mono"><%= fmtQty(tf.master_tabur_total) %> <%= tf.satuan %></strong></span>
-          </div>
-          <div style="display:flex;gap:0.4rem;align-items:center">
-            <button class="btn btn-sm btn-success" type="submit" form="track-form-<%= tf.rencana_id %>">Simpan RKT</button>
-            <form method="post" action="/gudang/admin/laporan/tracking/remove-plan" style="display:inline" onsubmit="return confirm('Hapus tabel tracking <%= tf.rencana_nama %> dari tampilan? (Anda bisa menambahkannya lagi kapan saja)')">
-              <input type="hidden" name="tahun" value="<%= tahun %>">
-              <input type="hidden" name="rencana_id" value="<%= tf.rencana_id %>">
-              <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
-            </form>
-          </div>
-        </div>
+        <form id="del-track-<%= tf.form_id %>"
+              method="post"
+              action="/gudang/admin/laporan/tracking/delete-form"
+              style="display:none"
+              onsubmit="return confirm('Hapus tabel tracking &quot;<%= tf.nama %>&quot; beserta data RKT dan pilihan rencana kerjanya?')">
+          <input type="hidden" name="tahun" value="<%= tahun %>">
+          <input type="hidden" name="form_id" value="<%= tf.form_id %>">
+        </form>
 
-        <form id="track-form-<%= tf.rencana_id %>"
+        <form id="track-form-<%= tf.form_id %>"
               class="js-tracking-form"
               method="post"
               action="/gudang/admin/laporan/tracking/save-rkt"
               data-real="<%= JSON.stringify(tf.realMonths) %>">
           <input type="hidden" name="tahun" value="<%= tahun %>">
-          <input type="hidden" name="rencana_id" value="<%= tf.rencana_id %>">
+          <input type="hidden" name="form_id" value="<%= tf.form_id %>">
           <div class="tracking-matrix-wrap">
             <table class="tracking-matrix-table">
               <thead>
                 <tr>
-                  <th><%= tf.rencana_nama %></th>
+                  <th class="tm-head-name">
+                    <div class="tm-name-cell">
+                      <span class="tm-name-text" title="<%= tf.nama %>"><%= tf.nama %></span>
+                      <button type="submit"
+                              form="del-track-<%= tf.form_id %>"
+                              class="tm-del-btn"
+                              title="Hapus tracking <%= tf.nama %>"
+                              aria-label="Hapus tracking <%= tf.nama %>">&times;</button>
+                    </div>
+                  </th>
                   <% months.forEach(function(m) { %><th><%= m %></th><% }) %>
                   <th>Total</th>
                 </tr>
@@ -235,7 +253,12 @@
               <tbody>
                 <!-- Row 1: RKT (Editable) -->
                 <tr class="tm-rkt">
-                  <td class="tm-metric-col">RKT</td>
+                  <td class="tm-metric-col">
+                    <div class="tm-rkt-label-wrap">
+                      <span>RKT</span>
+                      <button type="submit" class="tm-save-btn js-tm-save-btn" title="Simpan target RKT bulanan">Simpan</button>
+                    </div>
+                  </td>
                   <% tf.rktMonths.forEach(function(v, idx) { %>
                     <td class="tm-num" style="padding:0.16rem 0.25rem">
                       <input type="number" step="0.01" min="0"
@@ -259,13 +282,30 @@
                   <td class="tm-num js-tm-acc-rkt-total"><%= fmtMatrixVal(tf.rktTotal, true) %></td>
                 </tr>
 
-                <!-- Row 3: Riil -->
+                <!-- Row 3: Riil (Clickable per month to pick 1+ Rencana Kerja) -->
                 <tr class="tm-riil">
                   <td class="tm-metric-col">Riil</td>
-                  <% tf.realMonths.forEach(function(v) { %>
-                    <td class="tm-num"><%= fmtMatrixVal(v, true) %></td>
+                  <% tf.realMonths.forEach(function(v, idx) {
+                       const selIds = tf.monthPlanIds[idx] || [];
+                       const selNames = tf.monthPlanNames[idx] || [];
+                       const tipText = selNames.length
+                         ? ('Rencana kerja: ' + selNames.join(', ') + ' — Klik untuk ubah')
+                         : 'Belum ada rencana kerja dipilih — Klik untuk pilih';
+                  %>
+                    <td class="tm-num tm-riil-cell"
+                        data-form-id="<%= tf.form_id %>"
+                        data-form-name="<%= tf.nama %>"
+                        data-month-idx="<%= idx %>"
+                        data-plan-ids="<%= JSON.stringify(selIds) %>"
+                        title="<%= tipText %>"
+                        onclick="openRiilPicker(this)">
+                      <div class="tm-riil-val"><%= fmtMatrixVal(v, true) %></div>
+                      <div class="tm-riil-sub <%= selNames.length ? '' : 'is-empty' %>">
+                        <%= selNames.length ? (selNames.length === 1 ? selNames[0] : (selNames.length + ' RK')) : '+ pilih' %>
+                      </div>
+                    </td>
                   <% }) %>
-                  <td class="tm-num"><%= fmtMatrixVal(tf.realTotal, true) %></td>
+                  <td class="tm-num"><strong><%= fmtMatrixVal(tf.realTotal, true) %></strong></td>
                 </tr>
 
                 <!-- Row 4: Acc. Riil -->
@@ -318,8 +358,58 @@
     <% }) %>
   </div>
 
+  <!-- Shared Modal: Pilih Rencana Kerja untuk Kolom Riil Bulanan -->
+  <div id="riilPickerBackdrop" class="tm-modal-backdrop" onclick="if(event.target===this)closeRiilPicker()">
+    <div class="tm-modal" role="dialog" aria-modal="true" aria-labelledby="riilPickerTitle">
+      <div class="tm-modal-head">
+        <div>
+          <h3 id="riilPickerTitle" style="margin:0">Pilih Rencana Kerja — Riil</h3>
+          <div id="riilPickerSub" class="page-sub" style="margin:0.15rem 0 0">Centang 1 atau lebih rencana kerja untuk diakumulasi pada bulan ini.</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closeRiilPicker()" aria-label="Tutup">&times;</button>
+      </div>
+
+      <form id="riilPickerForm" method="post" action="/gudang/admin/laporan/tracking/save-month-plans">
+        <input type="hidden" name="tahun" value="<%= tahun %>">
+        <input type="hidden" name="form_id" id="rpFormId" value="">
+        <input type="hidden" name="bulan" id="rpBulan" value="">
+        <input type="hidden" name="apply_scope" id="rpApplyScope" value="month">
+
+        <div class="tm-modal-tools">
+          <div style="display:flex;gap:0.65rem;font-size:0.78rem">
+            <a href="#" onclick="event.preventDefault();toggleAllRiilPlans(true)">Pilih Semua</a>
+            <a href="#" onclick="event.preventDefault();toggleAllRiilPlans(false)">Kosongkan</a>
+          </div>
+          <div class="mono" style="font-size:0.82rem">
+            Akumulasi Bulan Ini: <strong id="rpPreviewSum">0</strong>
+          </div>
+        </div>
+
+        <div id="rpPlanList" class="tm-modal-list">
+          <% if (!allPlans || !allPlans.length) { %>
+            <p class="text-muted" style="margin:0.5rem 0">Belum ada Rencana Kerja aktif pada tahun <%= tahun %>.</p>
+          <% } %>
+        </div>
+
+        <div class="tm-modal-foot">
+          <button type="button" class="btn btn-sm btn-secondary" onclick="closeRiilPicker()">Batal</button>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+            <button type="submit" class="btn btn-sm btn-secondary" onclick="document.getElementById('rpApplyScope').value='all'">Terapkan ke Semua Bulan (Jan–Des)</button>
+            <button type="submit" class="btn btn-sm btn-success" onclick="document.getElementById('rpApplyScope').value='month'">Simpan Bulan Ini</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     (function () {
+      var MONTHS = <%- JSON.stringify(months).replace(/</g, '\\u003c') %>;
+      var ALL_PLANS = <%- JSON.stringify(allPlans || []).replace(/</g, '\\u003c') %>;
+      var PLAN_REAL_MAP = <%- JSON.stringify(planMonthlyRealMap || {}).replace(/</g, '\\u003c') %>;
+      var TAHUN = <%- JSON.stringify(tahun) %>;
+      var currentMonthIdx = 0;
+
       function fmtM(v, zeroAsDash) {
         var n = Number(v || 0);
         if (!isFinite(n)) return '-';
@@ -346,6 +436,9 @@
       window.recalcTrackingMatrix = function (inputEl) {
         var form = inputEl.closest('form.js-tracking-form');
         if (!form) return;
+        var saveBtn = form.querySelector('.js-tm-save-btn');
+        if (saveBtn) saveBtn.classList.add('is-dirty');
+
         var realMonths = [];
         try { realMonths = JSON.parse(form.getAttribute('data-real') || '[]'); } catch (e) {}
         if (realMonths.length !== 12) realMonths = [0,0,0,0,0,0,0,0,0,0,0,0];
@@ -390,6 +483,88 @@
         var pctTotCell = form.querySelector('.js-tm-pct-total');
         applyPctCell(pctTotCell, runRkt, runReal);
       };
+
+      function updateRiilPreviewSum() {
+        var sum = 0;
+        document.querySelectorAll('#rpPlanList input[name="rencana_ids"]:checked').forEach(function (cb) {
+          var arr = PLAN_REAL_MAP[String(cb.value)] || [];
+          sum += Number(arr[currentMonthIdx] || 0);
+        });
+        var el = document.getElementById('rpPreviewSum');
+        if (el) el.textContent = fmtM(sum, false);
+      }
+
+      window.toggleAllRiilPlans = function (checked) {
+        document.querySelectorAll('#rpPlanList input[name="rencana_ids"]').forEach(function (cb) {
+          cb.checked = Boolean(checked);
+        });
+        updateRiilPreviewSum();
+      };
+
+      window.openRiilPicker = function (td) {
+        var formId = td.getAttribute('data-form-id') || '';
+        var formName = td.getAttribute('data-form-name') || '';
+        var mIdx = Number(td.getAttribute('data-month-idx') || '0');
+        currentMonthIdx = mIdx;
+        var selected = [];
+        try { selected = JSON.parse(td.getAttribute('data-plan-ids') || '[]'); } catch (e) {}
+        var selSet = new Set(selected.map(Number));
+
+        document.getElementById('rpFormId').value = formId;
+        document.getElementById('rpBulan').value = String(mIdx + 1);
+        document.getElementById('rpApplyScope').value = 'month';
+        document.getElementById('riilPickerTitle').textContent = formName + ' — Riil ' + (MONTHS[mIdx] || '') + ' ' + TAHUN;
+
+        var listEl = document.getElementById('rpPlanList');
+        listEl.innerHTML = '';
+        if (!ALL_PLANS.length) {
+          listEl.innerHTML = '<p class="text-muted" style="margin:0.5rem 0">Belum ada Rencana Kerja aktif pada tahun ' + TAHUN + '.</p>';
+        } else {
+          ALL_PLANS.forEach(function (p) {
+            var arr = PLAN_REAL_MAP[String(p.id)] || [];
+            var mQty = Number(arr[mIdx] || 0);
+            var row = document.createElement('label');
+            row.className = 'tm-modal-plan-row';
+
+            var left = document.createElement('span');
+            left.className = 'tm-modal-plan-left';
+
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.name = 'rencana_ids';
+            cb.value = String(p.id);
+            cb.checked = selSet.has(Number(p.id));
+            cb.addEventListener('change', updateRiilPreviewSum);
+
+            var info = document.createElement('span');
+            info.innerHTML = '<strong></strong><div class="text-muted" style="font-size:0.74rem"></div>';
+            info.querySelector('strong').textContent = p.nama;
+            info.querySelector('div').textContent = p.material_label || '';
+
+            left.appendChild(cb);
+            left.appendChild(info);
+
+            var right = document.createElement('span');
+            right.className = 'mono tm-modal-plan-qty' + (mQty > 0 ? ' has-val' : '');
+            right.textContent = fmtM(mQty, true) + (p.satuan ? (' ' + p.satuan) : '');
+
+            row.appendChild(left);
+            row.appendChild(right);
+            listEl.appendChild(row);
+          });
+        }
+
+        updateRiilPreviewSum();
+        document.getElementById('riilPickerBackdrop').classList.add('is-open');
+      };
+
+      window.closeRiilPicker = function () {
+        document.getElementById('riilPickerBackdrop').classList.remove('is-open');
+      };
+
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') window.closeRiilPicker();
+      });
     })();
   </script>
 

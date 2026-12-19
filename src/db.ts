@@ -584,7 +584,8 @@ export function ensureGudangTahunSchema(db: DatabaseSync): void {
     );
     CREATE TABLE IF NOT EXISTS tracking_forms (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      material_id INTEGER NOT NULL,
+      material_id INTEGER NOT NULL DEFAULT 0,
+      nama TEXT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS tracking_form_rencana_bulanan (
@@ -621,6 +622,16 @@ export function ensureGudangTahunSchema(db: DatabaseSync): void {
       PRIMARY KEY(sloc_id, material_id)
     );
   `);
+
+  // Safe migration: ensure tracking_forms has `nama` column on existing year databases
+  try {
+    const tfCols = db.prepare('PRAGMA table_info(tracking_forms)').all() as Array<{ name: string }>;
+    if (!tfCols.some((c) => c.name === 'nama')) {
+      db.exec('ALTER TABLE tracking_forms ADD COLUMN nama TEXT NULL');
+    }
+  } catch {
+    // ignore if already migrated
+  }
 }
 
 export function tableExists(db: DatabaseSync, name: string): boolean {

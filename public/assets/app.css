@@ -1069,23 +1069,16 @@ td.cell-copied {
   font-weight: 600;
 }
 
-/* Classic Monthly Tracking Matrix Table (Excel Format from Reference Image) */
+/* Compact Monthly Tracking Matrix Table (Synced with Global System Theme) */
 .tracking-matrix-card {
-  margin-bottom: 1.25rem;
-}
-.tracking-matrix-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.45rem;
+  margin-bottom: 1rem;
 }
 .tracking-matrix-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
 }
 .tracking-matrix-table {
   width: 100%;
@@ -1095,54 +1088,112 @@ td.cell-copied {
 }
 .tracking-matrix-table th,
 .tracking-matrix-table td {
-  border: 1px solid #cbd5e1;
-  padding: 0.34rem 0.5rem;
+  border: 1px solid var(--border);
+  padding: 0.32rem 0.48rem;
   vertical-align: middle;
   white-space: nowrap;
 }
 .tracking-matrix-table thead th {
-  background: #375623;
-  color: #ffffff;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
   font-weight: 700;
   text-align: center;
   font-size: 0.78rem;
-  border-color: #2c461c;
+  border-bottom: 2px solid var(--border-strong);
 }
-.tracking-matrix-table thead th:first-child {
+.tracking-matrix-table thead th.tm-head-name {
   text-align: left;
-  min-width: 115px;
+  min-width: 150px;
+  max-width: 220px;
+}
+.tm-name-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.tm-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.tm-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.tm-del-btn:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+.tm-rkt-label-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.tm-save-btn {
+  padding: 0.14rem 0.45rem;
+  min-height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.tm-save-btn:hover,
+.tm-save-btn.is-dirty {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 .tracking-matrix-table tbody td {
   background: var(--bg-surface);
   color: var(--text-primary);
 }
 .tracking-matrix-table tbody tr.tm-acc td {
-  background: #e2efda;
-  color: #0f172a;
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
 }
 .tracking-matrix-table tbody tr.tm-pct td {
   font-weight: 700;
   background: var(--bg-surface);
+  border-top: 1px solid var(--border-strong);
 }
 .tracking-matrix-table tbody tr.tm-pct td.tm-pct-label,
 .tracking-matrix-table tbody tr.tm-pct td.tm-pct-zero {
-  background: #bfbfbf;
-  color: #0f172a;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
 }
 .tracking-matrix-table td.tm-pct-ok {
-  color: #0070c0 !important;
+  color: var(--success) !important;
 }
 .tracking-matrix-table td.tm-pct-low {
-  color: #c00000 !important;
-}
-.tracking-matrix-table td.tm-plan-col {
-  font-weight: 700;
-  background: var(--bg-surface) !important;
-  color: var(--text-primary) !important;
+  color: var(--danger) !important;
 }
 .tracking-matrix-table td.tm-metric-col {
-  font-weight: 500;
-  min-width: 88px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 112px;
 }
 .tracking-matrix-table td.tm-num {
   text-align: right;
@@ -1152,50 +1203,182 @@ td.cell-copied {
 .tracking-matrix-table tr.tm-rkt td.tm-num {
   font-weight: 700;
 }
-.tracking-matrix-table tr.tm-pct td.tm-num {
-  border-bottom: 2px solid #375623;
-}
 .rkt-matrix-input {
-  width: 74px !important;
+  width: 72px !important;
   min-height: 26px !important;
-  padding: 0.14rem 0.32rem !important;
+  padding: 0.14rem 0.3rem !important;
   text-align: right;
   font-family: var(--font-mono);
   font-size: 0.78rem !important;
   font-weight: 700;
   border: 1px solid transparent;
   background: transparent;
-  color: inherit;
-  border-radius: 3px;
+  color: var(--text-primary);
+  border-radius: 4px;
 }
 .rkt-matrix-input:hover,
 .rkt-matrix-input:focus {
   border-color: var(--accent);
+  background: var(--bg-canvas);
+}
+
+/* Interactive Monthly Riil Cell */
+.tm-riil-cell {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.tm-riil-cell:hover {
+  background: var(--accent-soft) !important;
+}
+.tm-riil-val {
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+.tm-riil-sub {
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--accent-text);
+  line-height: 1.15;
+  margin-top: 2px;
+  max-width: 76px;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm-riil-sub.is-empty {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+.tm-riil-cell:hover .tm-riil-sub.is-empty {
+  opacity: 1;
+  color: var(--accent-text);
+}
+
+/* Create Form Multi-Plan Checkbox Grid */
+.tm-plan-checkgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.4rem;
+}
+.tm-plan-checkitem {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
   background: var(--bg-surface);
+  font-size: 0.8rem;
+  cursor: pointer;
 }
-@media (prefers-color-scheme: dark) {
-  .tracking-matrix-table th,
-  .tracking-matrix-table td {
-    border-color: #334155;
-  }
-  .tracking-matrix-table thead th {
-    background: #253d18;
-    color: #f1f5f9;
-    border-color: #1c2e12;
-  }
-  .tracking-matrix-table tbody tr.tm-acc td {
-    background: #1b2c1d;
-    color: #e2f0e3;
-  }
-  .tracking-matrix-table tbody tr.tm-pct td.tm-pct-label,
-  .tracking-matrix-table tbody tr.tm-pct td.tm-pct-zero {
-    background: #334155;
-    color: #cbd5e1;
-  }
-  .tracking-matrix-table td.tm-pct-ok {
-    color: #60a5fa !important;
-  }
-  .tracking-matrix-table td.tm-pct-low {
-    color: #f87171 !important;
-  }
+.tm-plan-checkitem:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
 }
+.tm-plan-checkitem input {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+}
+
+/* Global-Theme Modal for Monthly Riil Rencana Kerja Selection */
+.tm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.tm-modal-backdrop.is-open {
+  display: flex;
+}
+.tm-modal {
+  width: 100%;
+  max-width: 540px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.tm-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.95rem 1.1rem;
+  border-bottom: 1px solid var(--border);
+}
+.tm-modal-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1.1rem;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+}
+.tm-modal-list {
+  padding: 0.65rem 1.1rem;
+  overflow-y: auto;
+  max-height: 46vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.tm-modal-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.tm-modal-plan-row:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+.tm-modal-plan-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.tm-modal-plan-left input {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+  flex-shrink: 0;
+}
+.tm-modal-plan-qty {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.tm-modal-plan-qty.has-val {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.tm-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1.1rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+

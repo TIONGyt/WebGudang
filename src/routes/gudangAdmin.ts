@@ -3068,7 +3068,7 @@ gudangAdminRouter.post('/laporan/realisasi/delete', (req, res) => {
   res.redirect(`/gudang/admin/laporan/realisasi/?tahun=${tahun}`);
 });
 
-// Classic Tracking Aktivitas — per Nama Rencana Kerja + Editable Monthly RKT + Excel Export/Import
+// Tracking Aktivitas — Custom Named Tracking Tables + Multi-Rencana Kerja Monthly Riil + Editable RKT + Excel Export/Import
 function computeTrackingMonthIndex(rawDate: string, tahun: number, period: string): number {
   const isoDate = parseFlexibleDateToIso(rawDate) || String(rawDate || '');
   const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -3091,30 +3091,44 @@ function computeTrackingMonthIndex(rawDate: string, tahun: number, period: strin
   return y === tahun ? mo - 1 : -1;
 }
 
+function deriveDefaultTrackingName(
+  form: { id: number; material_id: number | null; nama?: string | null },
+  materialMap: Map<number, any>,
+  linkedPlanNames: string[]
+): string {
+  const existing = String(form.nama || '').trim();
+  if (existing) return existing;
+  if (form.material_id) {
+    const mat = materialMap.get(Number(form.material_id));
+    if (mat?.nama) return String(mat.nama).trim();
+  }
+  if (linkedPlanNames.length > 0) return linkedPlanNames.join(' + ');
+  return `Tracking #${form.id}`;
+}
+
 function getTrackingRencanaData(tahun: number) {
   const ydb = gudangTahunDb(tahun);
   const { materialMap } = getMasterLookups();
   const trackingPeriod = konfigurasiGet('gudang_tracking_period', '26-25') || '26-25';
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const allPlans = ydb
+  const rawPlans = ydb
     .prepare('SELECT id, nama, doc_header, material_id FROM rencana_kerja WHERE COALESCE(is_active,1)=1 ORDER BY id')
     .all() as Array<{ id: number; nama: string; doc_header: string | null; material_id: number | null }>;
 
-  let trackedIds = (
-    ydb.prepare('SELECT rencana_id FROM tracking_rencana_kerja ORDER BY rencana_id').all() as Array<{ rencana_id: number }>
-  ).map((r) => Number(r.rencana_id));
+  const allPlans = rawPlans.map((p) => {
+    const mat = p.material_id ? materialMap.get(Number(p.material_id)) : undefined;
+    return {
+      ...p,
+      id: Number(p.id),
+      material_label: mat ? `${mat.kode} — ${mat.nama}` : '-',
+      satuan: mat?.satuan || '',
+    };
+  });
+  const planById = new Map<number, (typeof allPlans)[number]>();
+  for (const p of allPlans) planById.set(p.id, p);
 
-  const initFlagKey = `tracking_initialized_${tahun}`;
-  const alreadyInitialized = konfigurasiGet(initFlagKey, '') === '1';
-  if (trackedIds.length === 0 && allPlans.length > 0 && !alreadyInitialized) {
-    const ins = ydb.prepare('INSERT OR IGNORE INTO tracking_rencana_kerja (rencana_id) VALUES (?)');
-    for (const p of allPlans) ins.run(p.id);
-    trackedIds = allPlans.map((p) => Number(p.id));
-    konfigurasiSet(initFlagKey, '1');
-  }
-
-  // Load realisasi for ALL rencana_kerja in one query (supports both rkb.rencana_id and r.rencana_id!)
+  // Load realisasi for ALL rencana_kerja in one query (supports both rkb.rencana_id and r.rencana_id)
   const allRealRows = ydb
     .prepare(
       `SELECT COALESCE(rkb.rencana_id, r.rencana_id) AS rencana_id, r.tanggal, r.qty_une
@@ -3125,11 +3139,9 @@ function getTrackingRencanaData(tahun: number) {
     .all() as Array<{ rencana_id: number; tanggal: string; qty_une: number }>;
 
   const realMonthsByPlan = new Map<number, number[]>();
-  const realAllYearByPlan = new Map<number, number>();
   for (const r of allRealRows) {
     const rid = Number(r.rencana_id);
     const qty = Number(r.qty_une || 0);
-    realAllYearByPlan.set(rid, (realAllYearByPlan.get(rid) || 0) + qty);
     const idx = computeTrackingMonthIndex(r.tanggal, tahun, trackingPeriod);
     if (idx >= 0 && idx < 12) {
       const arr = realMonthsByPlan.get(rid) || Array(12).fill(0);
@@ -3138,126 +3150,108 @@ function getTrackingRencanaData(tahun: number) {
     }
   }
 
-  // Load legacy tracking_form_rkt so existing saved monthly RKT targets are never lost
-  const legacyFormsByMat = new Map<number, number[]>();
-  try {
-    const legacyRows = ydb
-      .prepare(
-        `SELECT tf.material_id, tfr.bulan, tfr.qty
-         FROM tracking_forms tf
-         JOIN tracking_form_rkt tfr ON tfr.form_id = tf.id AND tfr.tahun = ?
-         WHERE tfr.qty > 0`
-      )
-      .all(tahun) as Array<{ material_id: number; bulan: number; qty: number }>;
-    for (const lr of legacyRows) {
-      const mid = Number(lr.material_id);
-      const arr = legacyFormsByMat.get(mid) || Array(12).fill(0);
-      if (lr.bulan >= 1 && lr.bulan <= 12) arr[lr.bulan - 1] = Number(lr.qty);
-      legacyFormsByMat.set(mid, arr);
-    }
-  } catch {
-    // Legacy tables optional on fresh DBs
-  }
-
-  // Group plans sharing the same material so legacy form RKT splits cleanly without duplication
-  const plansByMat = new Map<number, number[]>();
+  const planMonthlyRealMap: Record<string, number[]> = {};
   for (const p of allPlans) {
-    if (!p.material_id) continue;
-    const mid = Number(p.material_id);
-    const list = plansByMat.get(mid) || [];
-    list.push(Number(p.id));
-    plansByMat.set(mid, list);
+    planMonthlyRealMap[String(p.id)] = realMonthsByPlan.get(p.id) || Array(12).fill(0);
   }
 
-  const rktStmt = ydb.prepare('SELECT bulan, qty FROM tracking_rencana_kerja_rkt WHERE rencana_id = ? AND tahun = ?');
-  const planTotalRktStmt = ydb.prepare(
-    'SELECT COALESCE(SUM(rkt), 0) AS total_rkt, COALESCE(SUM(tabur), 0) AS total_tabur FROM rencana_kerja_blok WHERE rencana_id = ? AND COALESCE(is_active,1)=1'
+  // Load all custom tracking forms from tracking_forms
+  const forms = ydb
+    .prepare('SELECT id, material_id, nama, created_at FROM tracking_forms ORDER BY id')
+    .all() as Array<{ id: number; material_id: number | null; nama: string | null; created_at: string }>;
+
+  const rktStmt = ydb.prepare('SELECT bulan, qty FROM tracking_form_rkt WHERE form_id = ? AND tahun = ?');
+  const linkStmt = ydb.prepare(
+    'SELECT bulan, rencana_id FROM tracking_form_rencana_bulanan WHERE form_id = ? AND tahun = ? ORDER BY bulan, rencana_id'
   );
+  const updateNameStmt = ydb.prepare('UPDATE tracking_forms SET nama = ? WHERE id = ?');
 
-  const planById = new Map<number, { id: number; nama: string; doc_header: string | null; material_id: number | null }>();
-  for (const p of allPlans) planById.set(Number(p.id), p);
+  const trackingItems = forms.map((form) => {
+    const formId = Number(form.id);
+    const rktMonths = Array(12).fill(0);
+    const savedRkt = rktStmt.all(formId, tahun) as Array<{ bulan: number; qty: number }>;
+    for (const r of savedRkt) {
+      if (r.bulan >= 1 && r.bulan <= 12) rktMonths[r.bulan - 1] = Number(r.qty || 0);
+    }
 
-  const trackingItems = trackedIds
-    .map((rid) => {
-      const plan = planById.get(rid);
-      if (!plan) return null;
-      const mat = plan.material_id ? materialMap.get(Number(plan.material_id)) : undefined;
-      const rktMonths = Array(12).fill(0);
-      const realMonths = realMonthsByPlan.get(rid) || Array(12).fill(0);
-
-      const savedRkt = rktStmt.all(rid, tahun) as Array<{ bulan: number; qty: number }>;
-      if (savedRkt.length > 0) {
-        for (const r of savedRkt) {
-          if (r.bulan >= 1 && r.bulan <= 12) rktMonths[r.bulan - 1] = Number(r.qty);
-        }
-      } else if (plan.material_id && legacyFormsByMat.has(Number(plan.material_id))) {
-        // Fallback smoothly to legacy tracking_form_rkt when per-plan RKT has not been saved yet
-        const legacyArr = legacyFormsByMat.get(Number(plan.material_id))!;
-        const siblingPlans = plansByMat.get(Number(plan.material_id)) || [rid];
-        if (siblingPlans.length === 1) {
-          for (let i = 0; i < 12; i++) rktMonths[i] = legacyArr[i];
-        } else {
-          // Assign each legacy non-zero RKT month to the sibling plan that matches its active realizations or positional chunk
-          const nonZeroMonths = legacyArr.map((v, i) => ({ i, v })).filter((x) => x.v > 0);
-          const myPos = siblingPlans.indexOf(rid);
-          const chunkSize = Math.ceil(nonZeroMonths.length / siblingPlans.length);
-          const mySlice = nonZeroMonths.slice(myPos * chunkSize, (myPos + 1) * chunkSize);
-          for (const item of mySlice) rktMonths[item.i] = item.v;
-        }
+    const monthPlanIds: number[][] = Array.from({ length: 12 }, () => []);
+    const links = linkStmt.all(formId, tahun) as Array<{ bulan: number; rencana_id: number }>;
+    const allLinkedPlanNamesSet = new Set<string>();
+    for (const lk of links) {
+      const b = Number(lk.bulan);
+      const rid = Number(lk.rencana_id);
+      if (b >= 1 && b <= 12 && planById.has(rid)) {
+        if (!monthPlanIds[b - 1].includes(rid)) monthPlanIds[b - 1].push(rid);
+        allLinkedPlanNamesSet.add(planById.get(rid)!.nama);
       }
+    }
 
-      const totalsRow = planTotalRktStmt.get(rid) as any;
-      const masterRktTotal = Number(totalsRow?.total_rkt ?? 0);
-      const masterTaburTotal = Number(totalsRow?.total_tabur ?? 0);
-      const rktTotal = rktMonths.reduce((a, b) => a + b, 0);
-      const realTotal = realMonths.reduce((a, b) => a + b, 0);
-      const realAllYear = realAllYearByPlan.get(rid) || realTotal;
+    const resolvedName = deriveDefaultTrackingName(form, materialMap, Array.from(allLinkedPlanNamesSet));
+    if (!form.nama || !String(form.nama).trim()) {
+      try { updateNameStmt.run(resolvedName, formId); } catch {}
+    }
 
-      const accRkt: number[] = [];
-      const accReal: number[] = [];
-      const selisih: number[] = [];
-      const accSelisih: number[] = [];
-      const pctMonths: Array<number | null> = [];
-      let runRkt = 0;
-      let runReal = 0;
-      for (let i = 0; i < 12; i++) {
-        runRkt += rktMonths[i];
-        runReal += realMonths[i];
-        accRkt.push(runRkt);
-        accReal.push(runReal);
-        selisih.push(realMonths[i] - rktMonths[i]);
-        accSelisih.push(runReal - runRkt);
-        pctMonths.push(runRkt > 0.0001 ? (runReal / runRkt) * 100 : null);
+    // Sum realisasi across ALL manually selected rencana kerja per month (by date)
+    const realMonths: number[] = Array(12).fill(0);
+    const monthPlanNames: string[][] = Array.from({ length: 12 }, () => []);
+    for (let m = 0; m < 12; m++) {
+      let sum = 0;
+      for (const rid of monthPlanIds[m]) {
+        const plan = planById.get(rid);
+        if (plan) monthPlanNames[m].push(plan.nama);
+        const planArr = realMonthsByPlan.get(rid);
+        if (planArr) sum += planArr[m] || 0;
       }
-      const totalAccSelisih = realTotal - rktTotal;
-      const totalPct = rktTotal > 0.0001 ? (realTotal / rktTotal) * 100 : null;
+      realMonths[m] = sum;
+    }
 
-      return {
-        rencana_id: rid,
-        rencana_nama: plan.nama,
-        doc_header: plan.doc_header || '-',
-        material_label: mat ? `${mat.kode} — ${mat.nama}` : '-',
-        satuan: mat?.satuan || 'KG',
-        master_rkt_total: masterRktTotal,
-        master_tabur_total: masterTaburTotal,
-        rktMonths,
-        accRkt,
-        realMonths,
-        accReal,
-        selisih,
-        accSelisih,
-        pctMonths,
-        rktTotal,
-        realTotal,
-        realAllYear,
-        totalAccSelisih,
-        totalPct,
-      };
-    })
-    .filter(Boolean) as any[];
+    const rktTotal = rktMonths.reduce((a, b) => a + b, 0);
+    const realTotal = realMonths.reduce((a, b) => a + b, 0);
 
-  const untrackedPlans = allPlans.filter((p) => !trackedIds.includes(Number(p.id)));
-  return { trackingPeriod, months, trackingItems, allPlans, untrackedPlans };
+    const accRkt: number[] = [];
+    const accReal: number[] = [];
+    const selisih: number[] = [];
+    const accSelisih: number[] = [];
+    const pctMonths: Array<number | null> = [];
+    let runRkt = 0;
+    let runReal = 0;
+    for (let i = 0; i < 12; i++) {
+      runRkt += rktMonths[i];
+      runReal += realMonths[i];
+      accRkt.push(runRkt);
+      accReal.push(runReal);
+      selisih.push(realMonths[i] - rktMonths[i]);
+      accSelisih.push(runReal - runRkt);
+      pctMonths.push(runRkt > 0.0001 ? (runReal / runRkt) * 100 : null);
+    }
+    const totalAccSelisih = realTotal - rktTotal;
+    const totalPct = rktTotal > 0.0001 ? (realTotal / rktTotal) * 100 : null;
+
+    const mat = form.material_id ? materialMap.get(Number(form.material_id)) : undefined;
+
+    return {
+      form_id: formId,
+      nama: resolvedName,
+      rencana_nama: resolvedName,
+      material_label: mat ? `${mat.kode} — ${mat.nama}` : '',
+      satuan: mat?.satuan || 'KG',
+      monthPlanIds,
+      monthPlanNames,
+      rktMonths,
+      accRkt,
+      realMonths,
+      accReal,
+      selisih,
+      accSelisih,
+      pctMonths,
+      rktTotal,
+      realTotal,
+      totalAccSelisih,
+      totalPct,
+    };
+  });
+
+  return { trackingPeriod, months, trackingItems, allPlans, planMonthlyRealMap };
 }
 
 gudangAdminRouter.get(['/laporan/tracking', '/laporan/tracking/', '/laporan/tracking/index.php'], (req, res) => {
@@ -3267,69 +3261,146 @@ gudangAdminRouter.get(['/laporan/tracking', '/laporan/tracking/', '/laporan/trac
   res.render('gudang/admin/laporan', {
     ...common,
     section: 'tracking',
-    pageTitle: 'Tracking Aktivitas (Rencana Kerja)',
+    pageTitle: 'Tracking Aktivitas',
     ...td,
   });
 });
 
-gudangAdminRouter.post('/laporan/tracking/add-plan', (req, res) => {
+gudangAdminRouter.post('/laporan/tracking/create-form', (req, res) => {
+  const user = res.locals.user as AppUser;
   const tahun = resolveTahun(req.body.tahun || req.session.tahun);
-  const rencanaId = Number(req.body.rencana_id || 0);
-  if (rencanaId > 0) {
-    gudangTahunDb(tahun).prepare('INSERT OR IGNORE INTO tracking_rencana_kerja (rencana_id) VALUES (?)').run(rencanaId);
-    konfigurasiSet(`tracking_initialized_${tahun}`, '1');
-    setFlash(req, 'success', 'Rencana kerja berhasil ditambahkan ke matriks tracking.');
+  const nama = String(req.body.nama || '').trim();
+  if (!nama) {
+    setFlash(req, 'error', 'Nama tracking wajib diisi.');
+    return res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
   }
-  res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
-});
 
-gudangAdminRouter.post('/laporan/tracking/add-all-plans', (req, res) => {
-  const tahun = resolveTahun(req.body.tahun || req.session.tahun);
+  const rawIds = req.body.rencana_ids;
+  const planIds = (Array.isArray(rawIds) ? rawIds : rawIds !== undefined ? [rawIds] : [])
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+
   const ydb = gudangTahunDb(tahun);
-  const plans = ydb.prepare('SELECT id FROM rencana_kerja WHERE COALESCE(is_active,1)=1').all() as Array<{ id: number }>;
-  const ins = ydb.prepare('INSERT OR IGNORE INTO tracking_rencana_kerja (rencana_id) VALUES (?)');
-  for (const p of plans) ins.run(p.id);
-  konfigurasiSet(`tracking_initialized_${tahun}`, '1');
-  setFlash(req, 'success', `Semua rencana kerja aktif (${plans.length}) ditambahkan ke daftar tracking.`);
+  let matId = 0;
+  if (planIds.length > 0) {
+    const p = ydb.prepare('SELECT material_id FROM rencana_kerja WHERE id = ?').get(planIds[0]) as any;
+    matId = Number(p?.material_id || 0);
+  }
+
+  const info = ydb.prepare('INSERT INTO tracking_forms (material_id, nama) VALUES (?, ?)').run(matId, nama);
+  const formId = Number(info.lastInsertRowid);
+
+  if (formId > 0 && planIds.length > 0) {
+    const insLink = ydb.prepare(
+      'INSERT OR IGNORE INTO tracking_form_rencana_bulanan (form_id, tahun, bulan, rencana_id) VALUES (?, ?, ?, ?)'
+    );
+    for (let m = 1; m <= 12; m++) {
+      for (const rid of planIds) {
+        insLink.run(formId, tahun, m, rid);
+      }
+    }
+  }
+
+  logAktivitas(tahun, user, 'create', 'tracking_form', String(formId), `Tambah tracking "${nama}"`, req.ip || null);
+  setFlash(req, 'success', `Tracking "${nama}" berhasil ditambahkan.`);
   res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
 });
 
-gudangAdminRouter.post('/laporan/tracking/remove-plan', (req, res) => {
+gudangAdminRouter.post('/laporan/tracking/delete-form', (req, res) => {
+  const user = res.locals.user as AppUser;
   const tahun = resolveTahun(req.body.tahun || req.session.tahun);
-  const rencanaId = Number(req.body.rencana_id || 0);
-  if (rencanaId > 0) {
-    gudangTahunDb(tahun).prepare('DELETE FROM tracking_rencana_kerja WHERE rencana_id = ?').run(rencanaId);
-    konfigurasiSet(`tracking_initialized_${tahun}`, '1');
-    setFlash(req, 'success', 'Tabel tracking rencana kerja berhasil dihapus dari tampilan (dapat ditambahkan kembali kapan saja).');
+  const formId = Number(req.body.form_id || 0);
+  if (formId > 0) {
+    const ydb = gudangTahunDb(tahun);
+    const existing = ydb.prepare('SELECT nama FROM tracking_forms WHERE id = ?').get(formId) as any;
+    ydb.prepare('DELETE FROM tracking_form_rencana_bulanan WHERE form_id = ?').run(formId);
+    ydb.prepare('DELETE FROM tracking_form_rkt WHERE form_id = ?').run(formId);
+    ydb.prepare('DELETE FROM tracking_forms WHERE id = ?').run(formId);
+    logAktivitas(tahun, user, 'delete', 'tracking_form', String(formId), `Hapus tracking "${existing?.nama || '#' + formId}"`, req.ip || null);
+    setFlash(req, 'success', `Tracking "${existing?.nama || '#' + formId}" berhasil dihapus.`);
   }
+  res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
+});
+
+gudangAdminRouter.post('/laporan/tracking/save-month-plans', (req, res) => {
+  const user = res.locals.user as AppUser;
+  const tahun = resolveTahun(req.body.tahun || req.session.tahun);
+  const formId = Number(req.body.form_id || 0);
+  const bulan = Number(req.body.bulan || 0);
+  const applyScope = String(req.body.apply_scope || 'month');
+
+  if (!(formId > 0) || (applyScope !== 'all' && (bulan < 1 || bulan > 12))) {
+    setFlash(req, 'error', 'Parameter pemilihan rencana kerja tidak valid.');
+    return res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
+  }
+
+  const rawIds = req.body.rencana_ids;
+  const planIds = Array.from(
+    new Set(
+      (Array.isArray(rawIds) ? rawIds : rawIds !== undefined ? [rawIds] : [])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0)
+    )
+  );
+
+  const ydb = gudangTahunDb(tahun);
+  const delMonth = ydb.prepare('DELETE FROM tracking_form_rencana_bulanan WHERE form_id = ? AND tahun = ? AND bulan = ?');
+  const insLink = ydb.prepare(
+    'INSERT OR IGNORE INTO tracking_form_rencana_bulanan (form_id, tahun, bulan, rencana_id) VALUES (?, ?, ?, ?)'
+  );
+
+  const targetMonths = applyScope === 'all' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [bulan];
+  for (const m of targetMonths) {
+    delMonth.run(formId, tahun, m);
+    for (const rid of planIds) {
+      insLink.run(formId, tahun, m, rid);
+    }
+  }
+
+  logAktivitas(
+    tahun,
+    user,
+    'update',
+    'tracking_riil_plans',
+    String(formId),
+    `Set ${planIds.length} rencana kerja untuk tracking #${formId} (${applyScope === 'all' ? 'Jan-Des' : 'Bulan ' + bulan})`,
+    req.ip || null
+  );
+  setFlash(
+    req,
+    'success',
+    applyScope === 'all'
+      ? `Pilihan ${planIds.length} rencana kerja diterapkan untuk semua bulan (Jan–Des).`
+      : `Pilihan ${planIds.length} rencana kerja untuk bulan terpilih berhasil disimpan.`
+  );
   res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
 });
 
 gudangAdminRouter.post('/laporan/tracking/save-rkt', (req, res) => {
   const user = res.locals.user as AppUser;
   const tahun = resolveTahun(req.body.tahun || req.session.tahun);
-  const rencanaId = Number(req.body.rencana_id || 0);
-  if (!(rencanaId > 0)) {
-    setFlash(req, 'error', 'Rencana kerja tidak valid.');
+  const formId = Number(req.body.form_id || 0);
+  if (!(formId > 0)) {
+    setFlash(req, 'error', 'Tracking tidak valid.');
     return res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
   }
 
   const ydb = gudangTahunDb(tahun);
   const upsert = ydb.prepare(
-    `INSERT INTO tracking_rencana_kerja_rkt (rencana_id, tahun, bulan, qty, updated_at, updated_by)
+    `INSERT INTO tracking_form_rkt (form_id, tahun, bulan, qty, updated_at, updated_by)
      VALUES (?, ?, ?, ?, datetime('now'), ?)
-     ON CONFLICT(rencana_id, tahun, bulan) DO UPDATE SET qty = excluded.qty, updated_at = datetime('now'), updated_by = excluded.updated_by`
+     ON CONFLICT(form_id, tahun, bulan) DO UPDATE SET qty = excluded.qty, updated_at = datetime('now'), updated_by = excluded.updated_by`
   );
 
   for (let m = 1; m <= 12; m++) {
     const raw = req.body[`m_${m}`];
     const val = Number(raw);
     const qty = Number.isFinite(val) && val >= 0 ? val : 0;
-    upsert.run(rencanaId, tahun, m, qty, user.username);
+    upsert.run(formId, tahun, m, qty, user.username);
   }
 
-  logAktivitas(tahun, user, 'update', 'tracking_rkt', String(rencanaId), `Simpan RKT bulanan tracking rencana #${rencanaId}`, req.ip || null);
-  setFlash(req, 'success', 'Jumlah RKT bulanan berhasil disimpan.');
+  logAktivitas(tahun, user, 'update', 'tracking_rkt', String(formId), `Simpan RKT bulanan tracking #${formId}`, req.ip || null);
+  setFlash(req, 'success', 'Target RKT bulanan berhasil disimpan.');
   res.redirect(`/gudang/admin/laporan/tracking/?tahun=${tahun}`);
 });
 
@@ -3344,7 +3415,7 @@ gudangAdminRouter.get('/laporan/tracking/export.xlsx', async (req, res) => {
     items: trackingItems,
   });
 
-  sendXlsx(res, `tracking-rencana-kerja-${tahun}.xlsx`, buf);
+  sendXlsx(res, `tracking-aktivitas-${tahun}.xlsx`, buf);
 });
 
 gudangAdminRouter.post('/laporan/tracking/import.xlsx', uploadExcel.single('file'), async (req, res) => {
@@ -3357,33 +3428,39 @@ gudangAdminRouter.post('/laporan/tracking/import.xlsx', uploadExcel.single('file
   try {
     const parsedEntries = await parseTrackingRktUpload(req.file.buffer);
     const ydb = gudangTahunDb(tahun);
-    const plans = ydb.prepare('SELECT id, nama FROM rencana_kerja WHERE COALESCE(is_active,1)=1').all() as Array<{ id: number; nama: string }>;
-    const planByName = new Map<string, number>();
-    for (const p of plans) planByName.set(p.nama.trim().toUpperCase(), Number(p.id));
+    const { trackingItems } = getTrackingRencanaData(tahun);
+    const formByName = new Map<string, number>();
+    for (const tf of trackingItems) {
+      formByName.set(tf.nama.trim().toUpperCase(), Number(tf.form_id));
+    }
 
-    const insTrack = ydb.prepare('INSERT OR IGNORE INTO tracking_rencana_kerja (rencana_id) VALUES (?)');
+    const insertForm = ydb.prepare('INSERT INTO tracking_forms (material_id, nama) VALUES (0, ?)');
     const upsert = ydb.prepare(
-      `INSERT INTO tracking_rencana_kerja_rkt (rencana_id, tahun, bulan, qty, updated_at, updated_by)
+      `INSERT INTO tracking_form_rkt (form_id, tahun, bulan, qty, updated_at, updated_by)
        VALUES (?, ?, ?, ?, datetime('now'), ?)
-       ON CONFLICT(rencana_id, tahun, bulan) DO UPDATE SET qty = excluded.qty, updated_at = datetime('now'), updated_by = excluded.updated_by`
+       ON CONFLICT(form_id, tahun, bulan) DO UPDATE SET qty = excluded.qty, updated_at = datetime('now'), updated_by = excluded.updated_by`
     );
 
-    let updatedPlans = 0;
+    let updatedForms = 0;
     for (const entry of parsedEntries) {
-      const rid = planByName.get(entry.planName.trim().toUpperCase());
-      if (!rid) continue;
-      insTrack.run(rid);
+      const cleanName = entry.planName.trim();
+      if (!cleanName) continue;
+      let fid = formByName.get(cleanName.toUpperCase());
+      if (!fid) {
+        const info = insertForm.run(cleanName);
+        fid = Number(info.lastInsertRowid);
+        formByName.set(cleanName.toUpperCase(), fid);
+      }
       for (let i = 0; i < 12; i++) {
         const val = entry.months[i];
         if (val !== null && val >= 0) {
-          upsert.run(rid, tahun, i + 1, val, user.username);
+          upsert.run(fid, tahun, i + 1, val, user.username);
         }
       }
-      updatedPlans++;
+      updatedForms++;
     }
-    konfigurasiSet(`tracking_initialized_${tahun}`, '1');
-    logAktivitas(tahun, user, 'import', 'tracking_rkt', `${updatedPlans} rencana`, 'Import Excel RKT Tracking', req.ip || null);
-    setFlash(req, 'success', `Import Tracking RKT selesai: ${updatedPlans} rencana kerja diperbarui.`);
+    logAktivitas(tahun, user, 'import', 'tracking_rkt', `${updatedForms} tracking`, 'Import Excel RKT Tracking', req.ip || null);
+    setFlash(req, 'success', `Import Tracking RKT selesai: ${updatedForms} tabel tracking diperbarui.`);
   } catch (err: any) {
     setFlash(req, 'error', `Gagal mengimpor Excel Tracking: ${err.message}`);
   }
