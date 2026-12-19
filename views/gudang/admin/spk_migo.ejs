@@ -10,7 +10,7 @@
     </div>
   </div>
   <div class="page-actions">
-    <button id="resetColsBtn" class="btn btn-secondary" type="button" onclick="resetHiddenColumns()">Reset Kolom <span id="hiddenColCount"></span></button>
+    <button id="resetColsBtn" class="btn btn-secondary" type="button" onclick="window.resetHiddenColumns && window.resetHiddenColumns()">Reset Kolom <span id="hiddenColCount"></span></button>
     <a class="btn btn-secondary" href="/gudang/admin/master/spk_migo/export.xlsx?<%= exportQs %>">Ekspor Excel (Template)</a>
     <button class="btn btn-secondary" type="button" onclick="var el=document.getElementById('importSpkMigoBox');el.style.display=el.style.display==='none'?'block':'none'">Impor Excel</button>
     <button class="btn btn-secondary" type="button" onclick="var el=document.getElementById('migoRulesBox');el.style.display=el.style.display==='none'?'block':'none'">Aturan Blok MIGO (<%= migoRules.length %>)</button>
@@ -19,19 +19,19 @@
 
 <div class="kpi-strip">
   <div class="kpi-item">
-    <div class="kpi-label">Baris Ditampilkan</div>
-    <div class="kpi-value"><%= fmtNum(rows.length) %></div>
+    <div class="kpi-label">Total Baris</div>
+    <div class="kpi-value"><%= fmtNum(totalCount) %></div>
     <div class="kpi-meta">Total Qty UNE: <strong><%= fmtQty(totalQty) %></strong></div>
   </div>
   <div class="kpi-item">
     <div class="kpi-label">SPK Terisi</div>
-    <div class="kpi-value"><%= fmtNum(spkFilledCount) %> / <%= fmtNum(rows.length) %></div>
-    <div class="kpi-meta"><%= fmtNum(rows.length - spkFilledCount) %> belum ada SPK</div>
+    <div class="kpi-value"><%= fmtNum(spkFilledCount) %> / <%= fmtNum(totalCount) %></div>
+    <div class="kpi-meta"><%= fmtNum(Math.max(0, totalCount - spkFilledCount)) %> belum ada SPK</div>
   </div>
   <div class="kpi-item">
     <div class="kpi-label">MIGO Terisi</div>
-    <div class="kpi-value"><%= fmtNum(migoFilledCount) %> / <%= fmtNum(rows.length) %></div>
-    <div class="kpi-meta"><%= fmtNum(rows.length - migoFilledCount) %> belum ada MIGO</div>
+    <div class="kpi-value"><%= fmtNum(migoFilledCount) %> / <%= fmtNum(totalCount) %></div>
+    <div class="kpi-meta"><%= fmtNum(Math.max(0, totalCount - migoFilledCount)) %> belum ada MIGO</div>
   </div>
   <div class="kpi-item">
     <div class="kpi-label">MIGO Terkunci (Lock)</div>
@@ -159,7 +159,7 @@
       <input type="text" name="q" value="<%= q %>" placeholder="Blok, WBS, SPK, MIGO...">
     </div>
     <button class="btn" type="submit">Filter</button>
-    <a class="btn btn-secondary" href="/gudang/admin/master/spk_migo/?tahun=<%= tahun %>">Reset</a>
+    <a id="resetFilterAndColsBtn" class="btn btn-secondary" href="/gudang/admin/master/spk_migo/?tahun=<%= tahun %>&reset_cols=1" onclick="try{localStorage.removeItem('webgudang_spk_migo_hidden_cols_v1');}catch(e){}">Reset</a>
   </form>
 
   <form method="post" action="/gudang/admin/master/spk_migo/bulk-update" id="bulkForm" class="panel-drawer" style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:end;justify-content:space-between">
@@ -185,7 +185,7 @@
     <table id="spkMigoTable">
       <thead>
         <tr>
-          <th style="width:30px"><input type="checkbox" onclick="document.querySelectorAll('.row-check').forEach(cb => cb.checked = this.checked)" style="width:auto;min-height:auto"></th>
+          <th style="width:30px"><input type="checkbox" id="spkMigoSelectAll" onclick="document.querySelectorAll('.row-check').forEach(function(cb){ cb.checked = this.checked; }.bind(this))" style="width:auto;min-height:auto"></th>
           <th class="th-hideable" data-col="tanggal" onclick="hideColumn('tanggal')" title="Klik untuk sembunyikan kolom Tanggal realisasi">Tanggal realisasi</th>
           <th class="th-hideable" data-col="material" onclick="hideColumn('material')" title="Klik untuk sembunyikan kolom Code material">Code material</th>
           <th class="th-hideable num" data-col="qty" onclick="hideColumn('qty')" title="Klik untuk sembunyikan kolom Qty Une">Qty Une</th>
@@ -202,7 +202,7 @@
           <th>Aksi</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody id="spkMigoBody">
         <% if (!rows.length) { %>
           <tr><td colspan="15" class="text-muted">Tidak ada catatan realisasi yang cocok dengan filter.</td></tr>
         <% } %>
@@ -210,10 +210,8 @@
           <tr data-row-id="<%= r.id %>">
             <td><input type="checkbox" class="row-check" name="ids[]" value="<%= r.id %>" form="bulkForm" style="width:auto;min-height:auto"></td>
 
-            <!-- 1. Tanggal realisasi (click to copy date) -->
             <td class="mono cell-copyable" data-col="tanggal" data-copy-val="<%= r.tanggal_fmt %>" onclick="copySingleCell(this, 'Tanggal')" title="Klik untuk salin tanggal"><%= r.tanggal_fmt %></td>
 
-            <!-- 2..11. Code material through Glacc (click any cell to copy all visible columns 2..11 as Excel TSV) -->
             <td class="mono cell-copyable" data-col="material" data-copy-val="<%= r.material_kode %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.material_kode || '-' %></td>
             <td class="num cell-copyable" data-col="qty" data-copy-val="<%= r.qty_une %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><strong><%= fmtQty(r.qty_une) %></strong></td>
             <td class="mono cell-copyable" data-col="eun" data-copy-val="<%= r.satuan %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.satuan %></td>
@@ -230,7 +228,6 @@
             <td class="mono cell-copyable" data-col="barea" data-copy-val="<%= r.barea_kode %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.barea_kode || '-' %></td>
             <td class="mono cell-copyable" data-col="glacc" data-copy-val="<%= r.gl_acc %>" onclick="copySapRange(this)" title="Klik untuk salin baris (Code material s/d Glacc)"><%= r.gl_acc || '-' %></td>
 
-            <!-- 12 & 13. SPK & MIGO editable -->
             <td data-col="spk">
               <input type="text" name="spk" form="row-form-<%= r.id %>" value="<%= r.spk || '' %>" placeholder="No. SPK" style="min-height:30px;min-width:115px;font-size:0.8rem">
             </td>
@@ -257,20 +254,40 @@
       </tbody>
     </table>
   </div>
+  <%- include('../../partials/pagination', { pagination }) %>
 </div>
 
 <div id="copyToast" class="toast-notice" role="status" aria-live="polite"></div>
+<style id="spkMigoColStyle"></style>
 
 <script>
 (function () {
   var STORAGE_KEY = 'webgudang_spk_migo_hidden_cols_v1';
+  var VALID_COLS = ['tanggal', 'material', 'qty', 'eun', 'sloc', 'cost_center', 'wbs', 'plant', 'tahun_tanam', 'barea', 'glacc', 'spk', 'migo'];
   var SAP_COPY_COLS = ['material', 'qty', 'eun', 'sloc', 'cost_center', 'wbs', 'plant', 'tahun_tanam', 'barea', 'glacc'];
   var hiddenCols = new Set();
   var toastTimer = null;
 
+  // If navigated via Reset button (?reset_cols=1), clear saved hidden columns immediately
   try {
-    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    if (Array.isArray(saved)) saved.forEach(function (c) { hiddenCols.add(String(c)); });
+    var params = new URLSearchParams(window.location.search || '');
+    if (params.get('reset_cols') === '1') {
+      localStorage.removeItem(STORAGE_KEY);
+      params.delete('reset_cols');
+      var cleanQs = params.toString();
+      var cleanUrl = window.location.pathname + (cleanQs ? '?' + cleanQs : '');
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', cleanUrl);
+      }
+    } else {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (Array.isArray(saved)) {
+        saved.forEach(function (c) {
+          var col = String(c);
+          if (VALID_COLS.indexOf(col) >= 0) hiddenCols.add(col);
+        });
+      }
+    }
   } catch (e) {}
 
   function showToast(msg) {
@@ -307,29 +324,59 @@
   }
 
   function applyHiddenColumns() {
+    var styleEl = document.getElementById('spkMigoColStyle');
+    if (styleEl) {
+      var cssRules = [];
+      hiddenCols.forEach(function (col) {
+        if (/^[a-z_]+$/.test(col)) {
+          cssRules.push('#spkMigoTable [data-col="' + col + '"] { display: none !important; }');
+        }
+      });
+      styleEl.textContent = cssRules.join('\n');
+    }
+
     var table = document.getElementById('spkMigoTable');
-    if (!table) return;
-    table.querySelectorAll('[data-col]').forEach(function (el) {
-      var col = el.getAttribute('data-col');
-      el.classList.toggle('col-hidden', hiddenCols.has(col));
-    });
+    if (table) {
+      table.querySelectorAll('[data-col]').forEach(function (el) {
+        var col = el.getAttribute('data-col');
+        if (hiddenCols.has(col)) {
+          el.classList.add('col-hidden');
+        } else {
+          el.classList.remove('col-hidden');
+          el.style.display = '';
+        }
+      });
+    }
+
     var badge = document.getElementById('hiddenColCount');
     if (badge) {
       badge.textContent = hiddenCols.size > 0 ? '(' + hiddenCols.size + ' disembunyikan)' : '';
     }
+    var resetBtn = document.getElementById('resetColsBtn');
+    if (resetBtn) {
+      resetBtn.classList.add('btn');
+      resetBtn.classList.toggle('btn-secondary', hiddenCols.size === 0);
+    }
+
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(hiddenCols)));
+      if (hiddenCols.size === 0) {
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(hiddenCols)));
+      }
     } catch (e) {}
   }
 
   window.hideColumn = function (col) {
+    if (VALID_COLS.indexOf(col) < 0) return;
     hiddenCols.add(col);
     applyHiddenColumns();
-    showToast('Kolom disembunyikan. Klik "Reset Kolom" untuk menampilkan kembali.');
+    showToast('Kolom disembunyikan. Klik "Reset Kolom" atau "Reset" untuk menampilkan kembali.');
   };
 
   window.resetHiddenColumns = function () {
     hiddenCols.clear();
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
     applyHiddenColumns();
     showToast('Semua kolom ditampilkan kembali.');
   };
@@ -358,7 +405,6 @@
     setTimeout(function () {
       flashed.forEach(function (c) { c.classList.remove('cell-copied'); });
     }, 500);
-    // Join with TAB (\t) so Excel pastes each column into separate cells
     writeClipboard(vals.join('\t'), vals.length + ' kolom disalin (siap tempel terpisah ke Excel)');
   };
 

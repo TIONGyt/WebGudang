@@ -892,3 +892,310 @@ td.cell-copied {
   max-width: 220px;
 }
 
+/* Progressive 50-row Table Loader Status Bar */
+.chunk-loader-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.chunk-loader-bar.is-done {
+  color: var(--text-muted);
+  background: transparent;
+}
+.chunk-progress-track {
+  display: inline-block;
+  width: 180px;
+  max-width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.chunk-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 150ms ease;
+}
+
+/* Monthly Stok & Persediaan Report Table (Excel Layout) */
+.stok-report-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.stok-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 1280px;
+  font-size: 0.78rem;
+}
+.stok-report-table th,
+.stok-report-table td {
+  border: 1px solid var(--border-strong);
+  padding: 0.36rem 0.48rem;
+  vertical-align: middle;
+}
+.stok-report-table thead th {
+  background: #c6e0b4;
+  color: #111827;
+  font-weight: 700;
+  text-align: center;
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+}
+@media (prefers-color-scheme: dark) {
+  .stok-report-table thead th {
+    background: #233b25;
+    color: #e5f5e0;
+  }
+}
+.stok-report-table tbody td {
+  background: var(--bg-surface);
+  white-space: nowrap;
+}
+.stok-report-table tbody tr:hover td {
+  background: var(--bg-hover);
+}
+.stok-report-table tfoot td {
+  background: var(--bg-subtle);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.stok-report-table .val-neg {
+  color: var(--danger);
+  font-weight: 700;
+}
+.stok-report-table .val-zero {
+  color: var(--text-muted);
+}
+.stok-cell-input {
+  width: 76px !important;
+  min-height: 26px !important;
+  padding: 0.16rem 0.35rem !important;
+  font-size: 0.76rem !important;
+  font-family: var(--font-mono);
+  text-align: right;
+  border-radius: 3px;
+}
+.stok-ket-input {
+  width: 150px !important;
+  min-height: 26px !important;
+  padding: 0.16rem 0.4rem !important;
+  font-size: 0.76rem !important;
+  border-radius: 3px;
+}
+
+/* Vendor Stock Plan Info Banner */
+.vendor-plan-box {
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--accent-soft);
+}
+.plan-receipt-line {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  margin-top: 0.25rem;
+}
+
+/* Numbered Page Pagination (50 rows per page: 1 2 3 4 ...) */
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.pagination-info {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+.pagination-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.page-link:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.page-link.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.page-link.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.page-ellipsis {
+  padding: 0 0.35rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* Classic Monthly Tracking Matrix Table (Excel Format from Reference Image) */
+.tracking-matrix-card {
+  margin-bottom: 1.25rem;
+}
+.tracking-matrix-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+.tracking-matrix-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.tracking-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 860px;
+  font-size: 0.8rem;
+}
+.tracking-matrix-table th,
+.tracking-matrix-table td {
+  border: 1px solid #cbd5e1;
+  padding: 0.34rem 0.5rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.tracking-matrix-table thead th {
+  background: #375623;
+  color: #ffffff;
+  font-weight: 700;
+  text-align: center;
+  font-size: 0.78rem;
+  border-color: #2c461c;
+}
+.tracking-matrix-table thead th:first-child {
+  text-align: left;
+  min-width: 115px;
+}
+.tracking-matrix-table tbody td {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+.tracking-matrix-table tbody tr.tm-acc td {
+  background: #e2efda;
+  color: #0f172a;
+}
+.tracking-matrix-table tbody tr.tm-pct td {
+  font-weight: 700;
+  background: var(--bg-surface);
+}
+.tracking-matrix-table tbody tr.tm-pct td.tm-pct-label,
+.tracking-matrix-table tbody tr.tm-pct td.tm-pct-zero {
+  background: #bfbfbf;
+  color: #0f172a;
+}
+.tracking-matrix-table td.tm-pct-ok {
+  color: #0070c0 !important;
+}
+.tracking-matrix-table td.tm-pct-low {
+  color: #c00000 !important;
+}
+.tracking-matrix-table td.tm-plan-col {
+  font-weight: 700;
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+}
+.tracking-matrix-table td.tm-metric-col {
+  font-weight: 500;
+  min-width: 88px;
+}
+.tracking-matrix-table td.tm-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.tracking-matrix-table tr.tm-rkt td.tm-num {
+  font-weight: 700;
+}
+.tracking-matrix-table tr.tm-pct td.tm-num {
+  border-bottom: 2px solid #375623;
+}
+.rkt-matrix-input {
+  width: 74px !important;
+  min-height: 26px !important;
+  padding: 0.14rem 0.32rem !important;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.78rem !important;
+  font-weight: 700;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  border-radius: 3px;
+}
+.rkt-matrix-input:hover,
+.rkt-matrix-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-surface);
+}
+@media (prefers-color-scheme: dark) {
+  .tracking-matrix-table th,
+  .tracking-matrix-table td {
+    border-color: #334155;
+  }
+  .tracking-matrix-table thead th {
+    background: #253d18;
+    color: #f1f5f9;
+    border-color: #1c2e12;
+  }
+  .tracking-matrix-table tbody tr.tm-acc td {
+    background: #1b2c1d;
+    color: #e2f0e3;
+  }
+  .tracking-matrix-table tbody tr.tm-pct td.tm-pct-label,
+  .tracking-matrix-table tbody tr.tm-pct td.tm-pct-zero {
+    background: #334155;
+    color: #cbd5e1;
+  }
+  .tracking-matrix-table td.tm-pct-ok {
+    color: #60a5fa !important;
+  }
+  .tracking-matrix-table td.tm-pct-low {
+    color: #f87171 !important;
+  }
+}

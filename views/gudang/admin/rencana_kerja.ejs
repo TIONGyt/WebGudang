@@ -264,7 +264,7 @@
   <div class="section-bar">
     <div>
       <h2>Detail Blok — <%= selectedPlan.nama %></h2>
-      <div class="page-sub">Material: <%= selectedPlan.material_nama %> · <%= fmtNum(selectedBloks.length) %> blok ditampilkan</div>
+      <div class="page-sub">Material: <%= selectedPlan.material_nama %> · <%= fmtNum(totalSelectedBloks) %> blok terdaftar</div>
     </div>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
       <form method="post" action="/gudang/admin/master/rencana_kerja/regenerate.php" style="display:inline">
@@ -306,7 +306,7 @@
           <th>Aksi</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody id="rkbTableBody">
         <% selectedBloks.forEach(function(b) { %>
           <tr>
             <td class="mono"><strong><%= b.blok_kode %></strong></td>
@@ -348,6 +348,7 @@
       </tbody>
     </table>
   </div>
+  <%- include('../../partials/pagination', { pagination: blokPagination }) %>
 </div>
 <% } %>
 

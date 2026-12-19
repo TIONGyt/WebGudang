@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>Master Material</h1>
-    <div class="page-sub"><%= fmtNum(rows.length) %> material aktif · kelola material, jenis material terdaftar, satuan, serta ekspor &amp; impor Excel</div>
+    <div class="page-sub"><%= fmtNum(typeof totalCount !== 'undefined' ? totalCount : rows.length) %> material aktif · kelola material, jenis material terdaftar, satuan, serta ekspor &amp; impor Excel</div>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary" href="/gudang/admin/master/material/export.xlsx">Ekspor Excel (Template)</a>
@@ -173,6 +173,7 @@
       </tbody>
     </table>
   </div>
+  <%- include('../../partials/pagination', { pagination }) %>
 </div>
 
 <%- include('../../partials/gudang-footer') %>

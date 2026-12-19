@@ -1,5 +1,7 @@
 <%- include('../../partials/gudang-header', { title: 'Master Blok', nav, user, tahun, years }) %>
 
+<% const blokQs = `q=${encodeURIComponent(q)}&barea_id=${encodeURIComponent(bareaId)}&sloc_id=${encodeURIComponent(slocId)}&tahun_tanam=${encodeURIComponent(tahunTanam)}`; %>
+
 <div class="page-head">
   <div>
     <h1>Master Blok</h1>
@@ -111,7 +113,7 @@
           <th>Aksi</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody id="blokTableBody">
         <% if (!rows.length) { %>
           <tr><td colspan="11" class="text-muted">Tidak ada data blok yang cocok.</td></tr>
         <% } %>
@@ -168,9 +170,7 @@
       </tbody>
     </table>
   </div>
-  <% if (totalCount > rows.length) { %>
-    <p class="text-muted" style="font-size:0.82rem;margin:0.85rem 0 0">Menampilkan <%= rows.length %> dari <%= fmtNum(totalCount) %> blok. Gunakan filter atau ekspor Excel untuk melihat seluruh data.</p>
-  <% } %>
+  <%- include('../../partials/pagination', { pagination }) %>
 </div>
 
 <%- include('../../partials/gudang-footer') %>

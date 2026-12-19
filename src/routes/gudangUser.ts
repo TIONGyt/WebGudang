@@ -6,6 +6,7 @@ import {
   fmtDateOnly,
   fmtNum,
   fmtQty,
+  gudangDb,
   gudangTahunDb,
   logAktivitas,
   resolveTahun,
@@ -14,6 +15,7 @@ import {
 import { popFlash, requireGudangAccess, setFlash, type AppUser } from '../auth.ts';
 import { buildGudangNav, getDashboardAnalytics, getMasterLookups, getUserDashboardSummary } from '../gudangData.ts';
 import { parseMultiMaterialItems } from '../excelHelper.ts';
+import { buildPagination, buildQueryBaseUrl, paginateArray } from '../pagination.ts';
 
 export const gudangUserRouter = express.Router();
 gudangUserRouter.use(requireGudangAccess);
@@ -61,6 +63,8 @@ gudangUserRouter.get(['/realisasi', '/realisasi/', '/realisasi/index.php'], (req
 
   let availableRkb: any[] = [];
   let rows: any[] = [];
+  const baseUrl = buildQueryBaseUrl('/gudang/user/realisasi/', { tahun: common.tahun });
+  let pagination = buildPagination(0, req.query.page, baseUrl);
 
   if (common.userInfo.bareaIds.length > 0) {
     const ph = common.userInfo.bareaIds.map(() => '?').join(',');
@@ -75,6 +79,20 @@ gudangUserRouter.get(['/realisasi', '/realisasi/', '/realisasi/index.php'], (req
       )
       .all(...common.userInfo.bareaIds);
 
+    const totalCount = Number(
+      (
+        ydb
+          .prepare(
+            `SELECT COUNT(*) AS c
+             FROM realisasi r
+             JOIN rencana_kerja_blok rkb ON rkb.id = r.rkb_id
+             WHERE rkb.barea_id IN (${ph})`
+          )
+          .get(...common.userInfo.bareaIds) as any
+      )?.c ?? 0
+    );
+    pagination = buildPagination(totalCount, req.query.page, baseUrl);
+
     const rawRows = ydb
       .prepare(
         `SELECT r.*, rkb.blok_kode, rk.nama AS rencana_nama
@@ -83,9 +101,9 @@ gudangUserRouter.get(['/realisasi', '/realisasi/', '/realisasi/index.php'], (req
          LEFT JOIN rencana_kerja rk ON rk.id = rkb.rencana_id
          WHERE rkb.barea_id IN (${ph})
          ORDER BY r.tanggal DESC, r.id DESC
-         LIMIT 150`
+         LIMIT ? OFFSET ?`
       )
-      .all(...common.userInfo.bareaIds) as any[];
+      .all(...common.userInfo.bareaIds, pagination.pageSize, pagination.offset) as any[];
 
     rows = rawRows.map((r) => ({
       ...r,
@@ -99,6 +117,7 @@ gudangUserRouter.get(['/realisasi', '/realisasi/', '/realisasi/index.php'], (req
     pageTitle: 'Input Realisasi Pekerjaan',
     availableRkb,
     rows,
+    pagination,
   });
 });
 
@@ -154,28 +173,63 @@ gudangUserRouter.get(['/stok', '/stok/', '/stok/index.php'], (req, res) => {
     tahun: common.tahun,
     restrictSlocIds: common.userInfo.slocIds,
   });
+  const baseUrl = buildQueryBaseUrl('/gudang/user/stok/', { tahun: common.tahun });
+  const { rows, pagination } = paginateArray(data.materialSlocStocks, req.query.page, baseUrl);
   res.render('gudang/user/dashboard', {
     ...common,
     section: 'stok',
     pageTitle: 'Stok Saya',
-    rows: data.materialSlocStocks,
+    rows,
+    pagination,
   });
 });
 
 gudangUserRouter.get(['/transaksi', '/transaksi/', '/transaksi/index.php'], (req, res) => {
   const common = getCommon(req, res, 'transaksi');
   const ydb = gudangTahunDb(common.tahun);
+  const gdb = gudangDb();
   const { slocs, slocMap, materialMap, materials } = getMasterLookups();
   const allUsers = usersDb()
     .prepare('SELECT id, username, role FROM users WHERE is_active = 1 ORDER BY username COLLATE NOCASE')
-    .all();
+    .all() as Array<{ id: number; username: string; role: string }>;
+
+  // Build default SLOC map for every user so picking Akun Penerima auto-selects their default SLOC
+  const userBareaRows = gdb.prepare('SELECT user_id, barea_id FROM gudang_user_barea').all() as Array<{ user_id: number; barea_id: number }>;
+  const bareaSlocRows = gdb.prepare('SELECT barea_id, sloc_id FROM barea_sloc WHERE COALESCE(is_active,1)=1').all() as Array<{ barea_id: number; sloc_id: number }>;
+  const bareaToSlocs = new Map<number, number[]>();
+  for (const bs of bareaSlocRows) {
+    const arr = bareaToSlocs.get(Number(bs.barea_id)) || [];
+    arr.push(Number(bs.sloc_id));
+    bareaToSlocs.set(Number(bs.barea_id), arr);
+  }
+  const rm20Sloc = slocs.find((s) => s.kode.toUpperCase() === 'RM20');
+  const userDefaultSlocMap: Record<string, number> = {};
+  for (const u of allUsers) {
+    if (u.role === 'admin' && rm20Sloc) {
+      userDefaultSlocMap[String(u.id)] = Number(rm20Sloc.id);
+      continue;
+    }
+    for (const ub of userBareaRows) {
+      if (Number(ub.user_id) === Number(u.id)) {
+        const sids = bareaToSlocs.get(Number(ub.barea_id)) || [];
+        if (sids.length > 0) {
+          userDefaultSlocMap[String(u.id)] = sids[0];
+          break;
+        }
+      }
+    }
+  }
+
+  // Unified transaction history for this user (Transfers + Documents + Standalone SLOC Ledger)
+  const knownCodes = new Set<string>();
+  const unifiedHistory: any[] = [];
 
   const rawTransfers = ydb
-    .prepare('SELECT * FROM material_stock_transfer_request WHERE sender_user_id = ? OR receiver_user_id = ? ORDER BY id DESC LIMIT 100')
+    .prepare('SELECT * FROM material_stock_transfer_request WHERE sender_user_id = ? OR receiver_user_id = ? ORDER BY id DESC')
     .all(common.user.id, common.user.id) as any[];
-
   const itemsStmt = ydb.prepare('SELECT material_id, jumlah FROM material_stock_transfer_request_item WHERE request_id = ?');
-  const transfers = rawTransfers.map((t) => {
+  for (const t of rawTransfers) {
+    if (t.request_code) knownCodes.add(String(t.request_code));
     const items = itemsStmt.all(t.id) as Array<{ material_id: number; jumlah: number }>;
     const summary = items
       .map((it) => {
@@ -183,20 +237,35 @@ gudangUserRouter.get(['/transaksi', '/transaksi/', '/transaksi/index.php'], (req
         return `${m?.nama ?? '#' + it.material_id} (${fmtQty(it.jumlah)} ${m?.satuan || ''})`.trim();
       })
       .join(', ');
-    return {
-      ...t,
-      sender_sloc_kode: slocMap.get(Number(t.sender_sloc_id))?.kode ?? `#${t.sender_sloc_id}`,
-      receiver_sloc_kode: slocMap.get(Number(t.receiver_sloc_id))?.kode ?? `#${t.receiver_sloc_id}`,
+    unifiedHistory.push({
+      kind: 'transfer',
+      id: Number(t.id),
+      code: t.request_code,
+      type_label: 'Transfer SLOC',
+      tanggal: t.transaction_date || String(t.created_at || '').slice(0, 10),
+      sort_ts: String(t.created_at || t.transaction_date || ''),
+      is_pending: t.status === 'pending' ? 1 : 0,
+      sender_user_id: Number(t.sender_user_id),
+      receiver_user_id: Number(t.receiver_user_id),
+      sender_label: t.sender_user_name || '-',
+      sender_sub: slocMap.get(Number(t.sender_sloc_id))?.kode ?? `#${t.sender_sloc_id}`,
+      receiver_label: t.receiver_user_name || '-',
+      receiver_sub: slocMap.get(Number(t.receiver_sloc_id))?.kode ?? `#${t.receiver_sloc_id}`,
       items_summary: summary || '-',
-    };
-  });
+      status: t.status,
+      status_label: t.status === 'accepted' ? 'Diterima' : t.status === 'rejected' ? 'Ditolak' : 'Menunggu',
+      status_class: t.status === 'accepted' ? 'status-ok' : t.status === 'rejected' ? 'status-err' : 'status-warn',
+      response_message: t.response_message || '',
+      keterangan: t.keterangan || '',
+    });
+  }
 
-  // Dokumen Penerimaan / Pengiriman yang melibatkan akun ini
   const rawDocs = ydb
-    .prepare('SELECT * FROM material_stock_document WHERE sender_user_id = ? OR receiver_user_id = ? ORDER BY id DESC LIMIT 50')
+    .prepare('SELECT * FROM material_stock_document WHERE sender_user_id = ? OR receiver_user_id = ? ORDER BY id DESC')
     .all(common.user.id, common.user.id) as any[];
   const docItemsStmt = ydb.prepare('SELECT material_id, jumlah FROM material_stock_document_item WHERE document_id = ?');
-  const myDocuments = rawDocs.map((d) => {
+  for (const d of rawDocs) {
+    if (d.document_code) knownCodes.add(String(d.document_code));
     const items = docItemsStmt.all(d.id) as Array<{ material_id: number; jumlah: number }>;
     const summary = items
       .map((it) => {
@@ -204,38 +273,93 @@ gudangUserRouter.get(['/transaksi', '/transaksi/', '/transaksi/index.php'], (req
         return `${m?.nama ?? '#' + it.material_id} (${fmtQty(it.jumlah)} ${m?.satuan || ''})`.trim();
       })
       .join(', ');
-    return {
-      ...d,
-      sender_sloc_kode: d.sender_sloc_id ? slocMap.get(Number(d.sender_sloc_id))?.kode ?? '' : '',
-      receiver_sloc_kode: d.receiver_sloc_id ? slocMap.get(Number(d.receiver_sloc_id))?.kode ?? '' : '',
+    unifiedHistory.push({
+      kind: 'document',
+      id: Number(d.id),
+      code: d.document_code,
+      type_label: 'Pengiriman / Penerimaan',
+      tanggal: d.transaction_date || String(d.created_at || '').slice(0, 10),
+      sort_ts: String(d.created_at || d.transaction_date || ''),
+      is_pending: 0,
+      sender_label: d.sender_name || '-',
+      sender_sub: d.sender_sloc_id ? (slocMap.get(Number(d.sender_sloc_id))?.kode ?? '') : d.sender_type,
+      receiver_label: d.receiver_name || '-',
+      receiver_sub: d.receiver_sloc_id ? (slocMap.get(Number(d.receiver_sloc_id))?.kode ?? '') : d.receiver_type,
       items_summary: summary || '-',
-    };
-  });
+      status_label: 'Selesai',
+      status_class: 'status-ok',
+      keterangan: d.keterangan || '',
+    });
+  }
 
-  let myLedger: any[] = [];
+  const slocMaterialStock: Record<string, Record<string, number>> = {};
   if (common.userInfo.slocIds.length > 0) {
     const ph = common.userInfo.slocIds.map(() => '?').join(',');
     const rawLedger = ydb
-      .prepare(`SELECT * FROM material_stock_ledger WHERE sloc_id IN (${ph}) ORDER BY id DESC LIMIT 100`)
+      .prepare(`SELECT * FROM material_stock_ledger WHERE sloc_id IN (${ph}) ORDER BY id DESC`)
       .all(...common.userInfo.slocIds) as any[];
-    myLedger = rawLedger.map((l) => ({
-      ...l,
-      sloc_kode: slocMap.get(Number(l.sloc_id))?.kode ?? `#${l.sloc_id}`,
-      material_nama: materialMap.get(Number(l.material_id))?.nama ?? `#${l.material_id}`,
-      satuan: materialMap.get(Number(l.material_id))?.satuan ?? '',
-    }));
+    for (const l of rawLedger) {
+      const tc = l.transfer_code ? String(l.transfer_code) : '';
+      if (tc && knownCodes.has(tc)) continue;
+      const mat = materialMap.get(Number(l.material_id));
+      const slocKode = slocMap.get(Number(l.sloc_id))?.kode ?? `#${l.sloc_id}`;
+      const actor = l.actor_user_name || l.user_name || '-';
+      const isMasuk = l.jenis === 'masuk';
+      unifiedHistory.push({
+        kind: 'ledger',
+        id: Number(l.id),
+        code: tc || `MUT-${l.id}`,
+        type_label: isMasuk ? 'Stok Masuk' : 'Stok Keluar',
+        tanggal: String(l.created_at || ''),
+        sort_ts: String(l.created_at || ''),
+        is_pending: 0,
+        sender_label: isMasuk ? '-' : actor,
+        sender_sub: isMasuk ? '' : slocKode,
+        receiver_label: isMasuk ? actor : '-',
+        receiver_sub: isMasuk ? slocKode : '',
+        items_summary: `${mat?.nama ?? '#' + l.material_id} (${fmtQty(l.jumlah)} ${mat?.satuan || ''})`.trim(),
+        status_label: isMasuk ? 'Masuk' : 'Keluar',
+        status_class: isMasuk ? 'status-ok' : 'status-err',
+        keterangan: l.keterangan || '',
+      });
+    }
+
+    const stockRows = ydb
+      .prepare(
+        `SELECT sloc_id, material_id,
+                COALESCE(SUM(CASE WHEN jenis='masuk' THEN jumlah ELSE -jumlah END), 0) AS saldo
+         FROM material_stock_ledger
+         WHERE sloc_id IN (${ph})
+         GROUP BY sloc_id, material_id
+         HAVING saldo > 0.000001`
+      )
+      .all(...common.userInfo.slocIds) as Array<{ sloc_id: number; material_id: number; saldo: number }>;
+    for (const r of stockRows) {
+      const sk = String(r.sloc_id);
+      if (!slocMaterialStock[sk]) slocMaterialStock[sk] = {};
+      slocMaterialStock[sk][String(r.material_id)] = Number(r.saldo);
+    }
   }
+
+  unifiedHistory.sort((a, b) => {
+    if (b.is_pending !== a.is_pending) return b.is_pending - a.is_pending;
+    return String(b.sort_ts).localeCompare(String(a.sort_ts)) || b.id - a.id;
+  });
+
+  const baseUrl = buildQueryBaseUrl('/gudang/user/transaksi/', { tahun: common.tahun });
+  const { rows: historyRows, pagination } = paginateArray(unifiedHistory, req.query.page, baseUrl);
 
   res.render('gudang/user/dashboard', {
     ...common,
     section: 'transaksi',
     pageTitle: 'Pengiriman & Penerimaan Material',
-    transfers,
-    myDocuments,
+    historyRows,
+    pagination,
     materials,
     allSlocs: slocs,
     allUsers,
-    myLedger,
+    slocMaterialStock,
+    userDefaultSlocMap,
   });
 });
 
@@ -304,8 +428,22 @@ gudangUserRouter.post('/transaksi/transfer', (req, res) => {
     return res.redirect(`/gudang/user/transaksi/?tahun=${tahun}`);
   }
 
-  const code = `REQ-${tahun}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
   const ydb = gudangTahunDb(tahun);
+  const { materialMap, slocMap } = getMasterLookups();
+  const balStmt = ydb.prepare(
+    "SELECT COALESCE(SUM(CASE WHEN jenis='masuk' THEN jumlah ELSE -jumlah END), 0) AS saldo FROM material_stock_ledger WHERE sloc_id = ? AND material_id = ?"
+  );
+  for (const it of items) {
+    const saldo = Number((balStmt.get(senderSlocId, it.material_id) as any)?.saldo ?? 0);
+    if (it.jumlah > saldo + 0.000001) {
+      const m = materialMap.get(it.material_id);
+      const s = slocMap.get(senderSlocId);
+      setFlash(req, 'error', `Stok ${m?.nama || '#' + it.material_id} di SLOC ${s?.kode || senderSlocId} tidak mencukupi (tersedia ${fmtQty(saldo)}).`);
+      return res.redirect(`/gudang/user/transaksi/?tahun=${tahun}`);
+    }
+  }
+
+  const code = `REQ-${tahun}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
   const info = ydb
     .prepare(
       `INSERT INTO material_stock_transfer_request
@@ -419,8 +557,12 @@ gudangUserRouter.get(['/laporan', '/laporan/', '/laporan/index.php'], (req, res)
 
 gudangUserRouter.get(['/aktifitas', '/aktifitas/', '/aktifitas/index.php', '/aktivitas', '/aktivitas/'], (req, res) => {
   const common = getCommon(req, res, 'aktivitas');
-  const rows = gudangTahunDb(common.tahun)
-    .prepare('SELECT * FROM aktivitas WHERE user_id = ? ORDER BY id DESC LIMIT 150')
-    .all(common.user.id);
-  res.render('gudang/user/dashboard', { ...common, section: 'aktivitas', pageTitle: 'Aktivitas Saya', rows });
+  const ydb = gudangTahunDb(common.tahun);
+  const totalCount = Number((ydb.prepare('SELECT COUNT(*) AS c FROM aktivitas WHERE user_id = ?').get(common.user.id) as any)?.c ?? 0);
+  const baseUrl = buildQueryBaseUrl('/gudang/user/aktivitas/', { tahun: common.tahun });
+  const pagination = buildPagination(totalCount, req.query.page, baseUrl);
+  const rows = ydb
+    .prepare('SELECT * FROM aktivitas WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?')
+    .all(common.user.id, pagination.pageSize, pagination.offset);
+  res.render('gudang/user/dashboard', { ...common, section: 'aktivitas', pageTitle: 'Aktivitas Saya', rows, pagination });
 });

@@ -1,0 +1,63 @@
+<%
+  if (typeof pagination !== 'undefined' && pagination && pagination.totalCount > 0) {
+    const pg = Number(pagination.page || 1);
+    const totalPages = Math.max(1, Number(pagination.totalPages || 1));
+    const totalCount = Number(pagination.totalCount || 0);
+    const startRow = Number(pagination.startRow || 1);
+    const endRow = Number(pagination.endRow || totalCount);
+    const pageParam = pagination.pageParam || 'page';
+    const baseUrl = String(pagination.baseUrl || '?');
+
+    function buildPageUrl(targetPage) {
+      const sep = baseUrl.includes('?') ? (baseUrl.endsWith('?') || baseUrl.endsWith('&') ? '' : '&') : '?';
+      return `${baseUrl}${sep}${encodeURIComponent(pageParam)}=${targetPage}`;
+    }
+
+    // Build smart page list: always show 1, last, and window around current page
+    const pageNums = [];
+    if (totalPages <= 9) {
+      for (let i = 1; i <= totalPages; i++) pageNums.push(i);
+    } else {
+      const set = new Set([1, 2, totalPages - 1, totalPages]);
+      for (let i = Math.max(1, pg - 2); i <= Math.min(totalPages, pg + 2); i++) set.add(i);
+      const sorted = Array.from(set).sort((a, b) => a - b);
+      for (let i = 0; i < sorted.length; i++) {
+        if (i > 0 && sorted[i] - sorted[i - 1] > 1) pageNums.push('...');
+        pageNums.push(sorted[i]);
+      }
+    }
+%>
+<div class="pagination-bar">
+  <div class="pagination-info">
+    Menampilkan <strong><%= fmtNum(startRow) %>–<%= fmtNum(endRow) %></strong> dari <strong><%= fmtNum(totalCount) %></strong> data
+    <% if (totalPages > 1) { %>
+      <span class="text-muted">(Halaman <%= fmtNum(pg) %> dari <%= fmtNum(totalPages) %>)</span>
+    <% } %>
+  </div>
+  <% if (totalPages > 1) { %>
+    <nav class="pagination-links" aria-label="Navigasi Halaman">
+      <% if (pg > 1) { %>
+        <a class="page-link" href="<%= buildPageUrl(pg - 1) %>">« Sebelumnya</a>
+      <% } else { %>
+        <span class="page-link is-disabled">« Sebelumnya</span>
+      <% } %>
+
+      <% pageNums.forEach(function(item) { %>
+        <% if (item === '...') { %>
+          <span class="page-ellipsis">…</span>
+        <% } else if (item === pg) { %>
+          <span class="page-link is-active" aria-current="page"><%= item %></span>
+        <% } else { %>
+          <a class="page-link" href="<%= buildPageUrl(item) %>"><%= item %></a>
+        <% } %>
+      <% }) %>
+
+      <% if (pg < totalPages) { %>
+        <a class="page-link" href="<%= buildPageUrl(pg + 1) %>">Berikutnya »</a>
+      <% } else { %>
+        <span class="page-link is-disabled">Berikutnya »</span>
+      <% } %>
+    </nav>
+  <% } %>
+</div>
+<% } %>

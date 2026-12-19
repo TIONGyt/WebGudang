@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>Pengiriman &amp; Penerimaan Material (<%= tahun %>)</h1>
-    <div class="page-sub">Penerimaan dari Vendor/Supplier, pengiriman langsung antar SLOC/pihak luar (multi-item + surat jalan), serta permintaan transfer dengan konfirmasi penerima</div>
+    <div class="page-sub">Pilih <strong>Material</strong> terlebih dahulu · SLOC otomatis mengikuti akun pengirim/penerima (dapat diubah manual) · pengiriman Vendor dapat dicatat ke Laporan Stok Rencana</div>
   </div>
   <div class="page-actions">
     <button class="btn btn-success" type="button" onclick="toggleBox('newDocBox')">Penerimaan / Pengiriman Langsung</button>
@@ -11,286 +11,302 @@
   </div>
 </div>
 
-<!-- Form 1: Dokumen Penerimaan / Pengiriman Langsung (Vendor / Akun / Pihak Lain — Multi-Item) -->
+<!-- Form 1: Penerimaan / Pengiriman Langsung (Material FIRST -> Stock-Filtered Sender -> Auto Default SLOC -> Vendor Stok Rencana) -->
 <div id="newDocBox" class="surface" style="display:none">
   <div class="section-bar">
     <div>
-      <h2>Buat Dokumen Penerimaan / Pengiriman Material (Multi-Item)</h2>
-      <div class="page-sub">Catat penerimaan barang dari Vendor/Supplier ke SLOC atau pengiriman langsung dengan cetak Surat Jalan / Berita Acara.</div>
+      <h2>Buat Penerimaan / Pengiriman Material (Multi-Item)</h2>
+      <div class="page-sub">Pilih material terlebih dahulu · pengirim internal hanya menampilkan akun &amp; SLOC berstok · memilih akun otomatis mengarahkan SLOC default pemiliknya.</div>
     </div>
     <button class="btn btn-sm btn-secondary" type="button" onclick="toggleBox('newDocBox')">Tutup</button>
   </div>
 
-  <form method="post" action="/gudang/admin/transaksi/dokumen.php">
+  <form method="post" action="/gudang/admin/transaksi/dokumen.php" id="docForm">
     <input type="hidden" name="tahun" value="<%= tahun %>">
-    <div class="form-grid" style="margin-bottom:1rem">
-      <div class="field">
-        <label>Tanggal Transaksi</label>
-        <input type="date" name="transaction_date" value="<%= today %>" required>
+
+    <!-- STEP 1: MATERIAL FIRST -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <span class="rk-step-title">1. Pilih Material &amp; Jumlah</span>
+        <button class="btn btn-sm btn-secondary" type="button" onclick="addMaterialItemRow('docItemsContainer', 'doc')">+ Tambah Item Material</button>
       </div>
-      <div class="field">
-        <label>Tipe Pengirim</label>
-        <select name="sender_type" id="docSenderType" onchange="updateDocPartyUI()">
-          <option value="vendor" selected>Vendor / Supplier</option>
-          <option value="account">Akun / SLOC Internal</option>
-          <option value="other">Pihak Lain</option>
-        </select>
-      </div>
-      <div class="field" id="docSenderNameWrap">
-        <label>Nama Vendor / Pengirim</label>
-        <input type="text" name="sender_name" list="supplierList" placeholder="Pilih atau ketik nama supplier/pengirim">
-        <datalist id="supplierList">
-          <% suppliers.forEach(function(sup) { %><option value="<%= sup.nama %>"></option><% }) %>
-        </datalist>
-      </div>
-      <div class="field" id="docSenderAccountWrap" style="display:none">
-        <label>Akun Pengirim</label>
-        <select name="sender_user_id">
-          <% gudangUsers.forEach(function(u) { %><option value="<%= u.id %>" <%= Number(u.id) === Number(user.id) ? 'selected' : '' %>><%= u.username %> (<%= u.role %>)</option><% }) %>
-        </select>
-      </div>
-      <div class="field" id="docSenderSlocWrap" style="display:none">
-        <label>SLOC Pengirim</label>
-        <select name="sender_sloc_id">
-          <option value="">-- Pilih SLOC --</option>
-          <% slocs.forEach(function(s) { %><option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option><% }) %>
-        </select>
+      <div id="docItemsContainer" style="display:flex;flex-direction:column;gap:0.5rem">
+        <div class="item-row panel-drawer" style="margin:0;padding:0.65rem;display:grid;grid-template-columns:2fr 1fr auto;gap:0.6rem;align-items:end">
+          <div class="field">
+            <label>Material</label>
+            <select name="material_id[]" class="js-doc-mat" required onchange="refreshDocStockAndPlan()">
+              <option value="">-- Pilih Material --</option>
+              <% materials.forEach(function(m) { %><option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option><% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Jumlah</label>
+            <input type="number" step="0.01" min="0.01" name="jumlah[]" class="js-doc-qty" required oninput="refreshVendorPlanPreview()">
+          </div>
+          <button class="btn btn-sm btn-danger" type="button" onclick="removeMaterialItemRow(this, 'doc')">Hapus</button>
+        </div>
       </div>
     </div>
 
-    <div class="form-grid" style="margin-bottom:1rem">
-      <div class="field">
-        <label>Tipe Penerima</label>
-        <select name="receiver_type" id="docReceiverType" onchange="updateDocPartyUI()">
-          <option value="account" selected>Akun / SLOC Internal</option>
-          <option value="vendor">Vendor / Supplier</option>
-          <option value="other">Pihak Lain</option>
-        </select>
+    <!-- STEP 2: PENGIRIM & PENERIMA -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <span class="rk-step-title">2. Pengirim &amp; Penerima</span>
       </div>
-      <div class="field" id="docReceiverNameWrap" style="display:none">
-        <label>Nama Penerima Eksternal</label>
-        <input type="text" name="receiver_name" list="supplierList" placeholder="Nama penerima / tujuan">
-      </div>
-      <div class="field" id="docReceiverAccountWrap">
-        <label>Akun Penerima</label>
-        <select name="receiver_user_id">
-          <% gudangUsers.forEach(function(u) { %><option value="<%= u.id %>" <%= Number(u.id) === Number(user.id) ? 'selected' : '' %>><%= u.username %> (<%= u.role %>)</option><% }) %>
-        </select>
-      </div>
-      <div class="field" id="docReceiverSlocWrap">
-        <label>SLOC Penerima</label>
-        <select name="receiver_sloc_id">
-          <option value="">-- Pilih SLOC --</option>
-          <% slocs.forEach(function(s) { %><option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option><% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label>Alokasi Rencana Kerja (Opsional)</label>
-        <select name="rencana_id">
-          <option value="">-- Tidak dialokasikan --</option>
-          <% plans.forEach(function(p) { %><option value="<%= p.id %>"><%= p.nama %></option><% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label>Keterangan / No. PO / SJ</label>
-        <input type="text" name="keterangan" placeholder="No. PO, No. Kendaraan, atau catatan penerimaan">
-      </div>
-    </div>
-
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem">
-      <strong style="font-size:0.86rem">Daftar Item Material</strong>
-      <button class="btn btn-sm btn-secondary" type="button" onclick="addMaterialItemRow('docItemsContainer')">+ Tambah Item Material</button>
-    </div>
-    <div id="docItemsContainer" style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1rem">
-      <div class="item-row panel-drawer" style="margin:0;padding:0.65rem;display:grid;grid-template-columns:2fr 1fr auto;gap:0.6rem;align-items:end">
+      <div class="form-grid" style="margin-bottom:0.85rem">
         <div class="field">
-          <label>Material</label>
-          <select name="material_id[]" required>
-            <option value="">-- Pilih Material --</option>
-            <% materials.forEach(function(m) { %><option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option><% }) %>
+          <label>Tanggal Transaksi</label>
+          <input type="date" name="transaction_date" value="<%= today %>" required>
+        </div>
+        <div class="field">
+          <label>Tipe Pengirim</label>
+          <select name="sender_type" id="docSenderType" onchange="updateDocPartyUI()">
+            <option value="vendor" selected>Vendor / Supplier</option>
+            <option value="account">Akun / SLOC Internal (Hanya yang Berstok)</option>
+            <option value="other">Pihak Lain</option>
+          </select>
+        </div>
+        <div class="field" id="docSenderNameWrap">
+          <label>Nama Vendor / Pengirim</label>
+          <input type="text" name="sender_name" list="supplierList" placeholder="Pilih atau ketik nama supplier/vendor">
+          <datalist id="supplierList">
+            <% suppliers.forEach(function(sup) { %><option value="<%= sup.nama %>"></option><% }) %>
+          </datalist>
+        </div>
+        <div class="field" id="docSenderAccountWrap" style="display:none">
+          <label>Akun Pengirim (Memiliki Stok)</label>
+          <select name="sender_user_id" id="docSenderUserSelect" onchange="filterDocSenderSlocs(true)"></select>
+        </div>
+        <div class="field" id="docSenderSlocWrap" style="display:none">
+          <label>SLOC Pengirim (Otomatis Default / Manual)</label>
+          <select name="sender_sloc_id" id="docSenderSlocSelect"></select>
+        </div>
+      </div>
+
+      <div id="docNoStockNotice" class="alert alert-err" style="display:none;margin-bottom:0.85rem">
+        Tidak ada SLOC/pengguna internal yang memiliki saldo stok positif untuk material yang dipilih.
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Tipe Penerima</label>
+          <select name="receiver_type" id="docReceiverType" onchange="updateDocPartyUI()">
+            <option value="account" selected>Akun / SLOC Internal</option>
+            <option value="vendor">Vendor / Supplier</option>
+            <option value="other">Pihak Lain</option>
+          </select>
+        </div>
+        <div class="field" id="docReceiverNameWrap" style="display:none">
+          <label>Nama Penerima Eksternal</label>
+          <input type="text" name="receiver_name" list="supplierList" placeholder="Nama penerima / tujuan">
+        </div>
+        <div class="field" id="docReceiverAccountWrap">
+          <label>Akun Penerima</label>
+          <select name="receiver_user_id" id="docReceiverUserSelect" onchange="applyDefaultSloc('docReceiverUserSelect', 'docReceiverSlocSelect')">
+            <% gudangUsers.forEach(function(u) { %><option value="<%= u.id %>" <%= Number(u.id) === Number(user.id) ? 'selected' : '' %>><%= u.username %> (<%= u.role %>)</option><% }) %>
+          </select>
+        </div>
+        <div class="field" id="docReceiverSlocWrap">
+          <label>SLOC Penerima (Otomatis Default / Manual)</label>
+          <select name="receiver_sloc_id" id="docReceiverSlocSelect">
+            <option value="">-- Pilih SLOC --</option>
+            <% slocs.forEach(function(s) { %><option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option><% }) %>
           </select>
         </div>
         <div class="field">
-          <label>Jumlah</label>
-          <input type="number" step="0.01" min="0.01" name="jumlah[]" required>
+          <label>Keterangan / No. PO / SJ</label>
+          <input type="text" name="keterangan" placeholder="No. PO, No. Kendaraan, atau catatan penerimaan">
         </div>
-        <button class="btn btn-sm btn-danger" type="button" onclick="removeMaterialItemRow(this)">Hapus</button>
+      </div>
+
+      <!-- STEP 3: VENDOR STOK RENCANA ALLOCATION (ONLY WHEN SENDER = VENDOR) -->
+      <div id="vendorPlanBox" class="vendor-plan-box" style="margin-top:0.9rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.6rem">
+          <label style="display:inline-flex;align-items:center;gap:0.45rem;font-weight:600;font-size:0.86rem;cursor:pointer">
+            <input type="checkbox" name="catat_stok_rencana" id="vendorCatatPlanCheck" value="1" onchange="toggleVendorPlanFields()" style="width:auto;min-height:auto">
+            <span>Catat Pengiriman Vendor ini ke Laporan Stok Rencana (Tracking Kebutuhan)</span>
+          </label>
+          <span class="text-muted" style="font-size:0.78rem">Hanya untuk pencatatan &amp; tracking kecocokan pengiriman terhadap RKT / Total Tabur</span>
+        </div>
+
+        <div id="vendorPlanFields" style="display:none">
+          <div class="form-grid" style="margin-bottom:0.55rem">
+            <div class="field" style="grid-column:span 2">
+              <label>Pilih Rencana Kerja Tujuan</label>
+              <select name="rencana_id" id="vendorPlanSelect" onchange="refreshVendorPlanPreview()">
+                <option value="">-- Pilih Rencana Kerja --</option>
+                <% plans.forEach(function(p) { %>
+                  <option value="<%= p.id %>" data-mat-id="<%= p.material_id || '' %>">
+                    <%= p.nama %> (<%= p.material_nama || 'Material' %>) — RKT <%= fmtQty(p.total_rkt) %> | Tabur <%= fmtQty(p.total_tabur) %> | Diterima <%= fmtQty(p.stok_diterima) %>
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="field">
+              <label>Jumlah Dicatat ke Stok Rencana</label>
+              <input type="number" step="0.01" min="0" name="rencana_jumlah" id="vendorPlanJumlah" placeholder="Otomatis ikut jumlah item" oninput="this.dataset.manual='1';refreshVendorPlanPreview()">
+            </div>
+          </div>
+          <div id="vendorPlanPreview" class="plan-receipt-line" style="display:none"></div>
+        </div>
       </div>
     </div>
 
-    <button class="btn btn-success" type="submit">Simpan Dokumen &amp; Perbarui Stok</button>
+    <button class="btn btn-success" type="submit" id="docSubmitBtn">Simpan Transaksi &amp; Perbarui Stok</button>
   </form>
 </div>
 
-<!-- Form 2: Permintaan Transfer Antar SLOC (Multi-Item dengan Konfirmasi Penerima) -->
+<!-- Form 2: Permintaan Transfer Antar SLOC (Material FIRST -> Stock-Filtered Sender Account & Auto Default SLOC) -->
 <div id="newTransferBox" class="surface" style="display:none">
   <div class="section-bar">
     <div>
       <h2>Buat Permintaan Transfer Antar SLOC (Multi-Item)</h2>
-      <div class="page-sub">Stok akan berpindah dari SLOC Pengirim ke SLOC Penerima setelah permintaan disetujui oleh penerima.</div>
+      <div class="page-sub">Pilih <strong>Material</strong> terlebih dahulu · memilih akun pengirim/penerima otomatis menyesuaikan SLOC default pemiliknya (tetap bisa diganti manual).</div>
     </div>
     <button class="btn btn-sm btn-secondary" type="button" onclick="toggleBox('newTransferBox')">Tutup</button>
   </div>
 
-  <form method="post" action="/gudang/admin/transaksi/transfer.php">
+  <form method="post" action="/gudang/admin/transaksi/transfer.php" id="transferForm">
     <input type="hidden" name="tahun" value="<%= tahun %>">
-    <div class="form-grid" style="margin-bottom:1rem">
-      <div class="field">
-        <label>Tanggal</label>
-        <input type="date" name="transaction_date" value="<%= today %>" required>
+
+    <!-- STEP 1: MATERIAL FIRST -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <span class="rk-step-title">1. Pilih Material &amp; Jumlah Transfer</span>
+        <button class="btn btn-sm btn-secondary" type="button" onclick="addMaterialItemRow('transferItemsContainer', 'transfer')">+ Tambah Item Material</button>
       </div>
-      <div class="field">
-        <label>SLOC Pengirim</label>
-        <select name="sender_sloc_id" required>
-          <% slocs.forEach(function(s) { %><option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option><% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label>Penerima (Akun)</label>
-        <select name="receiver_user_id" required>
-          <% gudangUsers.forEach(function(u) { %><option value="<%= u.id %>"><%= u.username %> (<%= u.role %>)</option><% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label>SLOC Penerima</label>
-        <select name="receiver_sloc_id" required>
-          <% slocs.forEach(function(s) { %><option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option><% }) %>
-        </select>
-      </div>
-      <div class="field">
-        <label>Keterangan</label>
-        <input type="text" name="keterangan" placeholder="Catatan pengiriman">
+      <div id="transferItemsContainer" style="display:flex;flex-direction:column;gap:0.5rem">
+        <div class="item-row panel-drawer" style="margin:0;padding:0.65rem;display:grid;grid-template-columns:2fr 1fr auto;gap:0.6rem;align-items:end">
+          <div class="field">
+            <label>Material</label>
+            <select name="material_id[]" class="js-tr-mat" required onchange="refreshTransferSenderUsers()">
+              <option value="">-- Pilih Material --</option>
+              <% materials.forEach(function(m) { %><option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option><% }) %>
+            </select>
+          </div>
+          <div class="field">
+            <label>Jumlah</label>
+            <input type="number" step="0.01" min="0.01" name="jumlah[]" required>
+          </div>
+          <button class="btn btn-sm btn-danger" type="button" onclick="removeMaterialItemRow(this, 'transfer')">Hapus</button>
+        </div>
       </div>
     </div>
 
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem">
-      <strong style="font-size:0.86rem">Daftar Item Transfer</strong>
-      <button class="btn btn-sm btn-secondary" type="button" onclick="addMaterialItemRow('transferItemsContainer')">+ Tambah Item Material</button>
-    </div>
-    <div id="transferItemsContainer" style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1rem">
-      <div class="item-row panel-drawer" style="margin:0;padding:0.65rem;display:grid;grid-template-columns:2fr 1fr auto;gap:0.6rem;align-items:end">
+    <!-- STEP 2: SENDER & RECEIVER -->
+    <div class="rk-step-card">
+      <div class="rk-step-head">
+        <span class="rk-step-title">2. Akun &amp; SLOC Pengirim (Berstok) serta Tujuan</span>
+      </div>
+      <div id="transferNoStockNotice" class="alert alert-err" style="display:none;margin-bottom:0.75rem">
+        Tidak ada SLOC yang memiliki saldo stok positif untuk seluruh material yang dipilih.
+      </div>
+      <div class="form-grid">
         <div class="field">
-          <label>Material</label>
-          <select name="material_id[]" required>
-            <option value="">-- Pilih Material --</option>
-            <% materials.forEach(function(m) { %><option value="<%= m.id %>"><%= m.kode %> — <%= m.nama %> (<%= m.satuan %>)</option><% }) %>
+          <label>Tanggal</label>
+          <input type="date" name="transaction_date" value="<%= today %>" required>
+        </div>
+        <div class="field">
+          <label>Pengirim (Akun Berstok)</label>
+          <select name="sender_user_id" id="transferSenderUserSelect" onchange="filterTransferSenderSlocs(true)"></select>
+        </div>
+        <div class="field">
+          <label>SLOC Pengirim (Otomatis Default / Manual)</label>
+          <select name="sender_sloc_id" id="transferSenderSlocSelect" required></select>
+        </div>
+        <div class="field">
+          <label>Penerima (Akun)</label>
+          <select name="receiver_user_id" id="transferReceiverUserSelect" required onchange="applyDefaultSloc('transferReceiverUserSelect', 'transferReceiverSlocSelect')">
+            <% gudangUsers.forEach(function(u) { %><option value="<%= u.id %>"><%= u.username %> (<%= u.role %>)</option><% }) %>
           </select>
         </div>
         <div class="field">
-          <label>Jumlah</label>
-          <input type="number" step="0.01" min="0.01" name="jumlah[]" required>
+          <label>SLOC Penerima (Otomatis Default / Manual)</label>
+          <select name="receiver_sloc_id" id="transferReceiverSlocSelect" required>
+            <% slocs.forEach(function(s) { %><option value="<%= s.id %>"><%= s.kode %> — <%= s.nama %></option><% }) %>
+          </select>
         </div>
-        <button class="btn btn-sm btn-danger" type="button" onclick="removeMaterialItemRow(this)">Hapus</button>
+        <div class="field">
+          <label>Keterangan</label>
+          <input type="text" name="keterangan" placeholder="Catatan pengiriman">
+        </div>
       </div>
     </div>
 
-    <button class="btn btn-success" type="submit">Kirim Permintaan Transfer</button>
+    <button class="btn btn-success" type="submit" id="transferSubmitBtn">Kirim Permintaan Transfer</button>
   </form>
 </div>
 
-<!-- Tabel 1: Dokumen Penerimaan & Pengiriman Langsung -->
+<!-- Satu Tabel Terpadu: Semua Riwayat Pengiriman, Penerimaan, Transfer & Mutasi -->
 <div class="surface">
   <div class="section-bar">
-    <h2>Dokumen Penerimaan &amp; Pengiriman Langsung</h2>
-    <div class="meta-inline"><span><%= fmtNum(documents.length) %> dokumen</span></div>
+    <h2>Riwayat Pengiriman, Penerimaan &amp; Mutasi Material</h2>
+    <div class="meta-inline"><span><%= fmtNum(pagination.totalCount) %> catatan riwayat</span></div>
   </div>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th>Kode Dokumen</th>
+          <th>Kode / Jenis</th>
           <th>Tanggal</th>
           <th>Pengirim</th>
           <th>Penerima</th>
           <th>Item Material</th>
-          <th>Keterangan</th>
-          <th>Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% if (!documents.length) { %>
-          <tr><td colspan="7" class="text-muted">Belum ada dokumen penerimaan/pengiriman langsung.</td></tr>
-        <% } %>
-        <% documents.forEach(function(d) { %>
-          <tr>
-            <td class="mono"><strong><%= d.document_code %></strong></td>
-            <td class="mono"><%= fmtDate(d.transaction_date || d.created_at.slice(0,10)) %></td>
-            <td>
-              <strong><%= d.sender_name %></strong>
-              <span class="text-muted">(<%= d.sender_type === 'account' ? (d.sender_sloc_kode || 'Akun') : d.sender_type %>)</span>
-            </td>
-            <td>
-              <strong><%= d.receiver_name %></strong>
-              <span class="text-muted">(<%= d.receiver_type === 'account' ? (d.receiver_sloc_kode || 'Akun') : d.receiver_type %>)</span>
-            </td>
-            <td><%= d.items_summary %></td>
-            <td class="text-muted"><%= d.keterangan || '-' %></td>
-            <td style="white-space:nowrap">
-              <a class="btn btn-sm btn-secondary" href="/gudang/admin/transaksi/dokumen/<%= d.id %>?tahun=<%= tahun %>">Surat Jalan</a>
-              <form method="post" action="/gudang/admin/transaksi/dokumen/delete" style="display:inline" onsubmit="return confirm('Batalkan dokumen <%= d.document_code %> dan kembalikan mutasi stoknya?')">
-                <input type="hidden" name="tahun" value="<%= tahun %>">
-                <input type="hidden" name="id" value="<%= d.id %>">
-                <button class="btn btn-sm btn-danger" type="submit">Batalkan</button>
-              </form>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<!-- Tabel 2: Permintaan Transfer Antar SLOC -->
-<div class="surface">
-  <div class="section-bar">
-    <h2>Permintaan Transfer Antar SLOC (Konfirmasi Penerimaan)</h2>
-    <div class="meta-inline"><span><%= fmtNum(transfers.length) %> permintaan tercatat</span></div>
-  </div>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Kode</th>
-          <th>Tanggal</th>
-          <th>Pengirim (SLOC)</th>
-          <th>Penerima (SLOC)</th>
-          <th>Item Material</th>
           <th>Status</th>
-          <th>Konfirmasi / Aksi</th>
+          <th>Keterangan / Aksi</th>
         </tr>
       </thead>
       <tbody>
-        <% if (!transfers.length) { %>
-          <tr><td colspan="7" class="text-muted">Belum ada permintaan transfer antar SLOC.</td></tr>
+        <% if (!historyRows.length) { %>
+          <tr><td colspan="7" class="text-muted">Belum ada riwayat pengiriman, penerimaan, atau mutasi material.</td></tr>
         <% } %>
-        <% transfers.forEach(function(t) { %>
+        <% historyRows.forEach(function(h) { %>
           <tr>
-            <td class="mono"><strong><%= t.request_code %></strong></td>
-            <td class="mono"><%= fmtDate(t.transaction_date) %></td>
-            <td><strong><%= t.sender_user_name %></strong> <span class="text-muted">(<%= t.sender_sloc_kode %>)</span></td>
-            <td><strong><%= t.receiver_user_name %></strong> <span class="text-muted">(<%= t.receiver_sloc_kode %>)</span></td>
-            <td><%= t.items_summary %></td>
             <td>
-              <span class="status-text <%= t.status === 'accepted' ? 'status-ok' : (t.status === 'rejected' ? 'status-err' : 'status-warn') %>">
-                <%= t.status === 'accepted' ? 'Disetujui' : (t.status === 'rejected' ? 'Ditolak' : 'Menunggu') %>
-              </span>
+              <div class="mono"><strong><%= h.code %></strong></div>
+              <div class="text-muted" style="font-size:0.75rem"><%= h.type_label %></div>
             </td>
-            <td style="white-space:nowrap">
-              <% if (t.status === 'pending') { %>
-                <form method="post" action="/gudang/admin/transaksi/transfer-respond" style="display:inline-flex;gap:0.3rem;align-items:center">
-                  <input type="hidden" name="tahun" value="<%= tahun %>">
-                  <input type="hidden" name="id" value="<%= t.id %>">
-                  <input type="text" name="response_message" placeholder="Catatan respon..." style="min-height:30px;width:130px;font-size:0.78rem">
-                  <button class="btn btn-sm btn-success" type="submit" name="action" value="accept">Setujui</button>
-                  <button class="btn btn-sm btn-danger" type="submit" name="action" value="reject">Tolak</button>
-                </form>
-                <form method="post" action="/gudang/admin/transaksi/transfer-cancel" style="display:inline" onsubmit="return confirm('Batalkan permintaan <%= t.request_code %>?')">
-                  <input type="hidden" name="tahun" value="<%= tahun %>">
-                  <input type="hidden" name="id" value="<%= t.id %>">
-                  <button class="btn btn-sm btn-secondary" type="submit">Batal</button>
-                </form>
+            <td class="mono" style="white-space:nowrap;font-size:0.8rem"><%= fmtDate(h.tanggal) %></td>
+            <td>
+              <strong><%= h.sender_label %></strong>
+              <% if (h.sender_sub) { %><span class="text-muted">(<%= h.sender_sub %>)</span><% } %>
+            </td>
+            <td>
+              <strong><%= h.receiver_label %></strong>
+              <% if (h.receiver_sub) { %><span class="text-muted">(<%= h.receiver_sub %>)</span><% } %>
+            </td>
+            <td><%= h.items_summary %></td>
+            <td>
+              <span class="status-text <%= h.status_class %>"><%= h.status_label %></span>
+            </td>
+            <td>
+              <% if (h.kind === 'document') { %>
+                <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap">
+                  <% if (h.keterangan) { %><span class="text-muted" style="font-size:0.8rem;margin-right:0.25rem"><%= h.keterangan %></span><% } %>
+                  <a class="btn btn-sm btn-secondary" href="/gudang/admin/transaksi/dokumen/<%= h.id %>?tahun=<%= tahun %>">Surat Jalan</a>
+                  <form method="post" action="/gudang/admin/transaksi/dokumen/delete" style="display:inline" onsubmit="return confirm('Batalkan transaksi <%= h.code %> dan kembalikan mutasi stoknya?')">
+                    <input type="hidden" name="tahun" value="<%= tahun %>">
+                    <input type="hidden" name="id" value="<%= h.id %>">
+                    <button class="btn btn-sm btn-danger" type="submit">Batalkan</button>
+                  </form>
+                </div>
+              <% } else if (h.kind === 'transfer' && h.status === 'pending') { %>
+                <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap">
+                  <form method="post" action="/gudang/admin/transaksi/transfer-respond" style="display:inline-flex;gap:0.3rem;align-items:center">
+                    <input type="hidden" name="tahun" value="<%= tahun %>">
+                    <input type="hidden" name="id" value="<%= h.id %>">
+                    <input type="text" name="response_message" placeholder="Catatan respon..." style="min-height:30px;width:125px;font-size:0.78rem">
+                    <button class="btn btn-sm btn-success" type="submit" name="action" value="accept">Setujui</button>
+                    <button class="btn btn-sm btn-danger" type="submit" name="action" value="reject">Tolak</button>
+                  </form>
+                  <form method="post" action="/gudang/admin/transaksi/transfer-cancel" style="display:inline" onsubmit="return confirm('Batalkan permintaan <%= h.code %>?')">
+                    <input type="hidden" name="tahun" value="<%= tahun %>">
+                    <input type="hidden" name="id" value="<%= h.id %>">
+                    <button class="btn btn-sm btn-secondary" type="submit">Batal</button>
+                  </form>
+                </div>
               <% } else { %>
-                <span class="text-muted"><%= t.response_message || '-' %></span>
+                <span class="text-muted"><%= h.response_message || h.keterangan || '-' %></span>
               <% } %>
             </td>
           </tr>
@@ -298,51 +314,7 @@
       </tbody>
     </table>
   </div>
-</div>
-
-<!-- Tabel 3: Ledger Pergerakan Stok Terbaru -->
-<div class="surface">
-  <div class="section-bar">
-    <h2>Ledger Pergerakan Stok Terbaru</h2>
-    <div class="meta-inline"><span>150 mutasi terakhir</span></div>
-  </div>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Waktu</th>
-          <th>SLOC</th>
-          <th>Material</th>
-          <th>Jenis</th>
-          <th class="num">Jumlah</th>
-          <th>Kode Dokumen / Transfer</th>
-          <th>Pengguna</th>
-          <th>Keterangan</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% if (!ledger.length) { %>
-          <tr><td colspan="8" class="text-muted">Belum ada mutasi stok tercatat.</td></tr>
-        <% } %>
-        <% ledger.forEach(function(l) { %>
-          <tr>
-            <td class="mono" style="font-size:0.78rem;white-space:nowrap"><%= fmtDate(l.created_at) %></td>
-            <td class="mono"><strong><%= l.sloc_kode %></strong></td>
-            <td><%= l.material_nama %></td>
-            <td>
-              <span class="status-text <%= l.jenis === 'masuk' ? 'status-ok' : 'status-err' %>">
-                <%= l.jenis === 'masuk' ? 'Masuk' : 'Keluar' %>
-              </span>
-            </td>
-            <td class="num"><strong><%= fmtQty(l.jumlah) %></strong> <span class="text-muted"><%= l.satuan %></span></td>
-            <td class="mono" style="font-size:0.78rem"><%= l.transfer_code || '-' %></td>
-            <td><%= l.actor_user_name || l.user_name %></td>
-            <td class="text-muted"><%= l.keterangan || '-' %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
+  <%- include('../../partials/pagination', { pagination }) %>
 </div>
 
 <template id="materialItemTpl">
@@ -358,37 +330,298 @@
       <label>Jumlah</label>
       <input type="number" step="0.01" min="0.01" name="jumlah[]" required>
     </div>
-    <button class="btn btn-sm btn-danger" type="button" onclick="removeMaterialItemRow(this)">Hapus</button>
+    <button class="btn btn-sm btn-danger" type="button">Hapus</button>
   </div>
 </template>
 
 <script>
-  function toggleBox(id) {
-    var el = document.getElementById(id);
-    if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+(function () {
+  var SLOC_STOCK = <%- JSON.stringify(slocMaterialStock) %>;
+  var USER_SLOCS = <%- JSON.stringify(userSlocsMap) %>;
+  var USER_DEFAULT_SLOC = <%- JSON.stringify(userDefaultSlocMap) %>;
+  var ALL_SLOCS = <%- JSON.stringify(slocs.map(function(s) { return { id: Number(s.id), kode: s.kode, nama: s.nama }; })) %>;
+  var ALL_USERS = <%- JSON.stringify(gudangUsers.map(function(u) { return { id: Number(u.id), username: u.username, role: u.role }; })) %>;
+  var ALL_PLANS = <%- JSON.stringify(plans) %>;
+
+  function fmtId(v) {
+    var n = Number(v || 0);
+    if (!isFinite(n)) return '0';
+    if (Math.abs(n - Math.round(n)) < 0.005) return Math.round(n).toLocaleString('id-ID');
+    return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  function updateDocPartyUI() {
+
+  function getSelectedMatIds(containerId) {
+    var ids = [];
+    document.querySelectorAll('#' + containerId + ' select[name="material_id[]"]').forEach(function (sel) {
+      if (sel.value && ids.indexOf(String(sel.value)) < 0) ids.push(String(sel.value));
+    });
+    return ids;
+  }
+
+  function slocHasAllMats(slocId, matIds) {
+    var map = SLOC_STOCK[String(slocId)];
+    if (!map) return false;
+    if (matIds.length === 0) {
+      return Object.keys(map).some(function (k) { return Number(map[k]) > 0.000001; });
+    }
+    return matIds.every(function (mid) { return Number(map[mid] || 0) > 0.000001; });
+  }
+
+  function formatSlocStockBadge(slocId, matIds) {
+    var map = SLOC_STOCK[String(slocId)] || {};
+    if (matIds.length === 1) {
+      return ' [Stok: ' + fmtId(map[matIds[0]] || 0) + ']';
+    }
+    if (matIds.length > 1) {
+      return ' [' + matIds.length + ' material tersedia]';
+    }
+    var cnt = Object.keys(map).length;
+    return ' [' + cnt + ' item stok]';
+  }
+
+  // Auto-select default SLOC whenever a user account is chosen (manual override still allowed afterward)
+  window.applyDefaultSloc = function (userSelectId, slocSelectId) {
+    var uSel = document.getElementById(userSelectId);
+    var sSel = document.getElementById(slocSelectId);
+    if (!uSel || !sSel) return;
+    var defaultSlocId = USER_DEFAULT_SLOC[String(uSel.value)];
+    if (!defaultSlocId) return;
+    var hasOption = Array.prototype.some.call(sSel.options, function (opt) {
+      return String(opt.value) === String(defaultSlocId);
+    });
+    if (hasOption) sSel.value = String(defaultSlocId);
+  };
+
+  window.toggleBox = function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var show = el.style.display === 'none';
+    el.style.display = show ? 'block' : 'none';
+    if (show && id === 'newDocBox') {
+      updateDocPartyUI();
+      applyDefaultSloc('docReceiverUserSelect', 'docReceiverSlocSelect');
+      refreshDocStockAndPlan();
+    } else if (show && id === 'newTransferBox') {
+      refreshTransferSenderUsers();
+      applyDefaultSloc('transferReceiverUserSelect', 'transferReceiverSlocSelect');
+    }
+  };
+
+  window.addMaterialItemRow = function (containerId, mode) {
+    var tpl = document.getElementById('materialItemTpl');
+    var container = document.getElementById(containerId);
+    if (!tpl || !container) return;
+    var frag = tpl.content.cloneNode(true);
+    var sel = frag.querySelector('select[name="material_id[]"]');
+    var qty = frag.querySelector('input[name="jumlah[]"]');
+    var btn = frag.querySelector('button');
+    if (mode === 'doc') {
+      sel.classList.add('js-doc-mat');
+      qty.classList.add('js-doc-qty');
+      sel.addEventListener('change', refreshDocStockAndPlan);
+      qty.addEventListener('input', refreshVendorPlanPreview);
+    } else {
+      sel.classList.add('js-tr-mat');
+      sel.addEventListener('change', refreshTransferSenderUsers);
+    }
+    btn.addEventListener('click', function () { removeMaterialItemRow(btn, mode); });
+    container.appendChild(frag);
+  };
+
+  window.removeMaterialItemRow = function (btn, mode) {
+    var row = btn.closest('.item-row');
+    if (row && row.parentElement && row.parentElement.querySelectorAll('.item-row').length > 1) {
+      row.remove();
+      if (mode === 'doc') refreshDocStockAndPlan();
+      else refreshTransferSenderUsers();
+    }
+  };
+
+  window.updateDocPartyUI = function () {
     var st = document.getElementById('docSenderType').value;
     document.getElementById('docSenderNameWrap').style.display = st === 'account' ? 'none' : 'flex';
     document.getElementById('docSenderAccountWrap').style.display = st === 'account' ? 'flex' : 'none';
     document.getElementById('docSenderSlocWrap').style.display = st === 'account' ? 'flex' : 'none';
+    document.getElementById('vendorPlanBox').style.display = st === 'vendor' ? 'block' : 'none';
 
     var rt = document.getElementById('docReceiverType').value;
     document.getElementById('docReceiverNameWrap').style.display = rt === 'account' ? 'none' : 'flex';
     document.getElementById('docReceiverAccountWrap').style.display = rt === 'account' ? 'flex' : 'none';
     document.getElementById('docReceiverSlocWrap').style.display = rt === 'account' ? 'flex' : 'none';
+
+    if (rt === 'account') {
+      applyDefaultSloc('docReceiverUserSelect', 'docReceiverSlocSelect');
+    }
+    refreshDocStockAndPlan();
+  };
+
+  function populateStockedUsers(userSelId, matIds, noticeId, submitBtnId) {
+    var eligibleSlocs = ALL_SLOCS.filter(function (s) { return slocHasAllMats(s.id, matIds); });
+    var eligibleSlocSet = {};
+    eligibleSlocs.forEach(function (s) { eligibleSlocSet[s.id] = true; });
+
+    var eligibleUsers = ALL_USERS.filter(function (u) {
+      if (u.role === 'admin') return eligibleSlocs.length > 0;
+      var uSlocs = USER_SLOCS[String(u.id)] || [];
+      return uSlocs.some(function (sid) { return !!eligibleSlocSet[sid]; });
+    });
+
+    var userSel = document.getElementById(userSelId);
+    var notice = document.getElementById(noticeId);
+    var submitBtn = document.getElementById(submitBtnId);
+    var prevUser = userSel.value;
+    var userChanged = true;
+
+    userSel.innerHTML = '';
+    if (eligibleUsers.length === 0) {
+      userSel.innerHTML = '<option value="">-- Tidak ada akun berstok --</option>';
+      if (notice) notice.style.display = 'block';
+      if (submitBtn) submitBtn.disabled = true;
+    } else {
+      if (notice) notice.style.display = 'none';
+      if (submitBtn) submitBtn.disabled = false;
+      eligibleUsers.forEach(function (u) {
+        var opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = u.username + ' (' + u.role + ')';
+        if (String(u.id) === String(prevUser)) {
+          opt.selected = true;
+          userChanged = false;
+        }
+        userSel.appendChild(opt);
+      });
+    }
+    return userChanged;
   }
-  function addMaterialItemRow(containerId) {
-    var tpl = document.getElementById('materialItemTpl');
-    var container = document.getElementById(containerId);
-    if (tpl && container) container.appendChild(tpl.content.cloneNode(true));
-  }
-  function removeMaterialItemRow(btn) {
-    var row = btn.closest('.item-row');
-    if (row && row.parentElement && row.parentElement.querySelectorAll('.item-row').length > 1) {
-      row.remove();
+
+  function populateStockedSlocsForUser(userSelId, slocSelId, matIds, forceUserDefault) {
+    var userSel = document.getElementById(userSelId);
+    var slocSel = document.getElementById(slocSelId);
+    var uid = userSel.value;
+    var selectedUser = ALL_USERS.find(function (u) { return String(u.id) === String(uid); });
+    var allowedIds = selectedUser && selectedUser.role === 'admin'
+      ? ALL_SLOCS.map(function (s) { return s.id; })
+      : (USER_SLOCS[String(uid)] || []);
+
+    var eligibleSlocs = ALL_SLOCS.filter(function (s) {
+      return allowedIds.indexOf(s.id) >= 0 && slocHasAllMats(s.id, matIds);
+    });
+
+    var defaultSlocId = USER_DEFAULT_SLOC[String(uid)];
+    var prevSloc = slocSel.value;
+    var targetSloc = forceUserDefault ? defaultSlocId : (prevSloc || defaultSlocId);
+
+    slocSel.innerHTML = '';
+    if (eligibleSlocs.length === 0) {
+      slocSel.innerHTML = '<option value="">-- Tidak ada SLOC berstok --</option>';
+    } else {
+      var matchedTarget = false;
+      eligibleSlocs.forEach(function (s) {
+        var opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.kode + ' \u2014 ' + s.nama + formatSlocStockBadge(s.id, matIds);
+        if (targetSloc && String(s.id) === String(targetSloc)) {
+          opt.selected = true;
+          matchedTarget = true;
+        }
+        slocSel.appendChild(opt);
+      });
+      // If prevSloc was not found, try falling back to the user's default SLOC if eligible
+      if (!matchedTarget && defaultSlocId) {
+        for (var i = 0; i < slocSel.options.length; i++) {
+          if (String(slocSel.options[i].value) === String(defaultSlocId)) {
+            slocSel.selectedIndex = i;
+            break;
+          }
+        }
+      }
     }
   }
+
+  window.refreshDocStockAndPlan = function () {
+    var st = document.getElementById('docSenderType').value;
+    var matIds = getSelectedMatIds('docItemsContainer');
+    var notice = document.getElementById('docNoStockNotice');
+    var submitBtn = document.getElementById('docSubmitBtn');
+
+    if (st === 'account') {
+      var userChanged = populateStockedUsers('docSenderUserSelect', matIds, 'docNoStockNotice', 'docSubmitBtn');
+      filterDocSenderSlocs(userChanged);
+    } else {
+      notice.style.display = 'none';
+      submitBtn.disabled = false;
+      refreshVendorPlanPreview();
+    }
+  };
+
+  window.filterDocSenderSlocs = function (forceUserDefault) {
+    var matIds = getSelectedMatIds('docItemsContainer');
+    populateStockedSlocsForUser('docSenderUserSelect', 'docSenderSlocSelect', matIds, !!forceUserDefault);
+  };
+
+  window.refreshTransferSenderUsers = function () {
+    var matIds = getSelectedMatIds('transferItemsContainer');
+    var userChanged = populateStockedUsers('transferSenderUserSelect', matIds, 'transferNoStockNotice', 'transferSubmitBtn');
+    filterTransferSenderSlocs(userChanged);
+  };
+
+  window.filterTransferSenderSlocs = function (forceUserDefault) {
+    var matIds = getSelectedMatIds('transferItemsContainer');
+    populateStockedSlocsForUser('transferSenderUserSelect', 'transferSenderSlocSelect', matIds, !!forceUserDefault);
+  };
+
+  window.toggleVendorPlanFields = function () {
+    var checked = document.getElementById('vendorCatatPlanCheck').checked;
+    document.getElementById('vendorPlanFields').style.display = checked ? 'block' : 'none';
+    if (checked) refreshVendorPlanPreview();
+  };
+
+  window.refreshVendorPlanPreview = function () {
+    var chk = document.getElementById('vendorCatatPlanCheck');
+    var preview = document.getElementById('vendorPlanPreview');
+    if (!chk || !chk.checked) {
+      if (preview) preview.style.display = 'none';
+      return;
+    }
+    var planSel = document.getElementById('vendorPlanSelect');
+    var qtyInput = document.getElementById('vendorPlanJumlah');
+
+    var selectedPlan = ALL_PLANS.find(function (p) { return String(p.id) === String(planSel.value); });
+    var matchingSum = 0;
+    var totalSum = 0;
+    document.querySelectorAll('#docItemsContainer .item-row').forEach(function (row) {
+      var mid = row.querySelector('select[name="material_id[]"]').value;
+      var q = parseFloat(row.querySelector('input[name="jumlah[]"]').value || '0') || 0;
+      totalSum += q;
+      if (selectedPlan && String(selectedPlan.material_id) === String(mid)) {
+        matchingSum += q;
+      }
+    });
+
+    var autoQty = matchingSum > 0 ? matchingSum : totalSum;
+    if (!qtyInput.dataset.manual) {
+      qtyInput.value = autoQty > 0 ? autoQty : '';
+    }
+    var addQty = parseFloat(qtyInput.value || '0') || autoQty;
+
+    if (!selectedPlan) {
+      preview.style.display = 'none';
+      return;
+    }
+
+    var newReceived = Number(selectedPlan.stok_diterima || 0) + addQty;
+    var baseTarget = Number(selectedPlan.total_tabur || 0) > 0 ? Number(selectedPlan.total_tabur) : Number(selectedPlan.total_rkt || 0);
+    var newPct = baseTarget > 0 ? (newReceived / baseTarget) * 100 : 0;
+
+    preview.style.display = 'block';
+    preview.innerHTML =
+      '<strong>Pratinjau Laporan Stok Rencana (' + selectedPlan.nama + '):</strong> ' +
+      'RKT <strong>' + fmtId(selectedPlan.total_rkt) + '</strong> | ' +
+      'Total Tabur <strong>' + fmtId(selectedPlan.total_tabur) + '</strong> | ' +
+      'Stok Diterima <strong>' + fmtId(newReceived) + '</strong> | ' +
+      '<strong>' + newPct.toFixed(1) + '%</strong>';
+  };
+})();
 </script>
 
 <%- include('../../partials/gudang-footer') %>

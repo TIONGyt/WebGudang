@@ -603,6 +603,23 @@ export function ensureGudangTahunSchema(db: DatabaseSync): void {
       updated_by TEXT NULL,
       PRIMARY KEY(form_id,tahun,bulan)
     );
+    CREATE TABLE IF NOT EXISTS laporan_stok_input (
+      material_id INTEGER PRIMARY KEY,
+      sap_awal REAL NOT NULL DEFAULT 0,
+      stok_in REAL NOT NULL DEFAULT 0,
+      dipinjam REAL NOT NULL DEFAULT 0,
+      pinjam REAL NOT NULL DEFAULT 0,
+      keterangan TEXT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_by TEXT NULL
+    );
+    CREATE TABLE IF NOT EXISTS laporan_stok_sap_sloc (
+      sloc_id INTEGER NOT NULL,
+      material_id INTEGER NOT NULL,
+      qty REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY(sloc_id, material_id)
+    );
   `);
 }
 

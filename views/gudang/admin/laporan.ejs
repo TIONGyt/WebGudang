@@ -3,16 +3,8 @@
 <div class="page-head">
   <div>
     <h1><%= pageTitle %> (<%= tahun %>)</h1>
-    <div class="page-sub">Analitik dan pelaporan realisasi pekerjaan, tracking rencana kerja bulanan, penggunaan material, dan pergerakan barang</div>
+    <div class="page-sub">Analitik dan pelaporan realisasi pekerjaan, tracking rencana kerja bulanan, penggunaan material, stok rencana, dan pergerakan barang</div>
   </div>
-</div>
-
-<div class="segmented-tabs" style="margin-bottom:1.1rem">
-  <a class="<%= section === 'realisasi' ? 'active' : '' %>" href="/gudang/admin/laporan/realisasi/?tahun=<%= tahun %>">Realisasi</a>
-  <a class="<%= section === 'tracking' ? 'active' : '' %>" href="/gudang/admin/laporan/tracking/?tahun=<%= tahun %>">Tracking</a>
-  <a class="<%= section === 'penggunaan_material' ? 'active' : '' %>" href="/gudang/admin/laporan/penggunaan_material/?tahun=<%= tahun %>">Penggunaan Material</a>
-  <a class="<%= section === 'stok_rencana' ? 'active' : '' %>" href="/gudang/admin/laporan/stok/rencana.php?tahun=<%= tahun %>">Stok Rencana</a>
-  <a class="<%= section === 'transaksi' ? 'active' : '' %>" href="/gudang/admin/laporan/transaksi/?tahun=<%= tahun %>">Pergerakan Barang</a>
 </div>
 
 <% if (section === 'realisasi') { %>
@@ -138,23 +130,35 @@
         </tbody>
       </table>
     </div>
+    <%- include('../../partials/pagination', { pagination }) %>
   </div>
 
 <% } else if (section === 'tracking') { %>
+  <%
+    function fmtMatrixVal(v, zeroAsDash) {
+      const n = Number(v || 0);
+      if (!isFinite(n)) return '-';
+      if (Math.abs(n) < 0.005) return zeroAsDash ? '-' : '0';
+      const absStr = Math.abs(n - Math.round(n)) < 0.005
+        ? Math.round(Math.abs(n)).toLocaleString('en-US')
+        : Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return n < 0 ? '- ' + absStr : absStr;
+    }
+  %>
   <div class="surface">
     <div class="section-bar">
       <div>
-        <h2>Matriks Tracking Rencana Kerja — RKT vs Realisasi Bulanan</h2>
-        <div class="page-sub">Periode cutoff: <strong class="mono"><%= trackingPeriod %></strong> · Ubah angka <strong>RKT</strong> bulanan langsung pada tabel lalu klik <strong>Simpan RKT</strong>.</div>
+        <h2>Matriks Tracking Rencana Kerja — RKT vs Riil Bulanan</h2>
+        <div class="page-sub">Periode cutoff: <strong class="mono"><%= trackingPeriod %></strong> · Realisasi dibaca langsung dari Rencana Kerja · Edit angka pada baris <strong>RKT</strong> lalu klik <strong>Simpan RKT</strong>.</div>
       </div>
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center">
-        <a class="btn btn-sm btn-secondary" href="/gudang/admin/laporan/tracking/export.xlsx?tahun=<%= tahun %>">Ekspor Excel (Template)</a>
+        <a class="btn btn-sm btn-success" href="/gudang/admin/laporan/tracking/export.xlsx?tahun=<%= tahun %>">Ekspor Semua Tracking (Excel)</a>
         <button class="btn btn-sm btn-secondary" type="button" onclick="var el=document.getElementById('importTrackBox');el.style.display=el.style.display==='none'?'block':'none'">Impor Excel RKT</button>
       </div>
     </div>
 
     <div id="importTrackBox" class="panel-drawer" style="display:none">
-      <div class="page-sub" style="margin:0 0 0.5rem">Edit target RKT bulanan pada file hasil <strong>Ekspor Excel (Template)</strong> lalu unggah di sini untuk memperbarui semua rencana kerja sekaligus.</div>
+      <div class="page-sub" style="margin:0 0 0.5rem">Edit target RKT bulanan pada file hasil <strong>Ekspor Semua Tracking (Excel)</strong> lalu unggah di sini untuk memperbarui semua rencana kerja sekaligus.</div>
       <form method="post" action="/gudang/admin/laporan/tracking/import.xlsx" enctype="multipart/form-data" class="import-inline-form">
         <input type="hidden" name="tahun" value="<%= tahun %>">
         <input type="file" name="file" accept=".xlsx" required>
@@ -163,79 +167,148 @@
     </div>
 
     <% if (untrackedPlans && untrackedPlans.length) { %>
-      <form method="post" action="/gudang/admin/laporan/tracking/add-plan" class="filter-bar">
-        <input type="hidden" name="tahun" value="<%= tahun %>">
-        <div class="field">
-          <label>Tambah Rencana Kerja ke Tracking</label>
-          <select name="rencana_id" required>
-            <option value="">-- Pilih Rencana Kerja --</option>
-            <% untrackedPlans.forEach(function(p) { %>
-              <option value="<%= p.id %>"><%= p.nama %></option>
-            <% }) %>
-          </select>
-        </div>
-        <button class="btn btn-sm" type="submit">+ Tambah ke Tracking</button>
-      </form>
+      <div class="filter-bar" style="align-items:end">
+        <form method="post" action="/gudang/admin/laporan/tracking/add-plan" style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:end;flex:1">
+          <input type="hidden" name="tahun" value="<%= tahun %>">
+          <div class="field" style="flex:0 1 280px">
+            <label>Tambah Rencana Kerja ke Tracking (<%= untrackedPlans.length %> tersedia)</label>
+            <select name="rencana_id" required>
+              <option value="">-- Pilih Rencana Kerja --</option>
+              <% untrackedPlans.forEach(function(p) { %>
+                <option value="<%= p.id %>"><%= p.nama %></option>
+              <% }) %>
+            </select>
+          </div>
+          <button class="btn btn-sm" type="submit">+ Tambah ke Tracking</button>
+        </form>
+        <% if (untrackedPlans.length > 1) { %>
+          <form method="post" action="/gudang/admin/laporan/tracking/add-all-plans" style="display:inline">
+            <input type="hidden" name="tahun" value="<%= tahun %>">
+            <button class="btn btn-sm btn-secondary" type="submit">+ Tambah Semua (<%= untrackedPlans.length %>)</button>
+          </form>
+        <% } %>
+      </div>
     <% } %>
 
     <% if (!trackingItems.length) { %>
-      <p class="text-muted">Belum ada rencana kerja aktif untuk di-tracking pada tahun <%= tahun %>.</p>
+      <p class="text-muted">Belum ada tabel tracking yang ditampilkan untuk tahun <%= tahun %>. Gunakan pilihan <strong>Tambah Rencana Kerja ke Tracking</strong> di atas untuk menambahkan.</p>
     <% } %>
 
     <% trackingItems.forEach(function(tf) { %>
-      <div class="rk-step-card">
-        <div class="rk-step-head">
-          <div>
-            <h3 style="font-size:1rem"><%= tf.rencana_nama %></h3>
-            <div class="page-sub" style="margin-top:0.15rem">
-              Material: <%= tf.material_label %> · Doc: <span class="mono"><%= tf.doc_header %></span> · Total RKT Master Blok: <strong class="mono"><%= fmtQty(tf.master_rkt_total) %> <%= tf.satuan %></strong>
-            </div>
+      <div class="tracking-matrix-card">
+        <div class="tracking-matrix-toolbar">
+          <div class="meta-inline" style="font-size:0.8rem">
+            <span><strong><%= tf.rencana_nama %></strong></span>
+            <span>·</span>
+            <span><%= tf.material_label %></span>
+            <span>·</span>
+            <span>Master RKT: <strong class="mono"><%= fmtQty(tf.master_rkt_total) %> <%= tf.satuan %></strong></span>
+            <span>·</span>
+            <span>Master Tabur: <strong class="mono"><%= fmtQty(tf.master_tabur_total) %> <%= tf.satuan %></strong></span>
           </div>
           <div style="display:flex;gap:0.4rem;align-items:center">
             <button class="btn btn-sm btn-success" type="submit" form="track-form-<%= tf.rencana_id %>">Simpan RKT</button>
-            <form method="post" action="/gudang/admin/laporan/tracking/remove-plan" style="display:inline" onsubmit="return confirm('Keluarkan <%= tf.rencana_nama %> dari daftar tracking?')">
+            <form method="post" action="/gudang/admin/laporan/tracking/remove-plan" style="display:inline" onsubmit="return confirm('Hapus tabel tracking <%= tf.rencana_nama %> dari tampilan? (Anda bisa menambahkannya lagi kapan saja)')">
               <input type="hidden" name="tahun" value="<%= tahun %>">
               <input type="hidden" name="rencana_id" value="<%= tf.rencana_id %>">
-              <button class="btn btn-sm btn-secondary" type="submit">Hapus</button>
+              <button class="btn btn-sm btn-danger" type="submit">Hapus</button>
             </form>
           </div>
         </div>
 
-        <form id="track-form-<%= tf.rencana_id %>" method="post" action="/gudang/admin/laporan/tracking/save-rkt">
+        <form id="track-form-<%= tf.rencana_id %>"
+              class="js-tracking-form"
+              method="post"
+              action="/gudang/admin/laporan/tracking/save-rkt"
+              data-real="<%= JSON.stringify(tf.realMonths) %>">
           <input type="hidden" name="tahun" value="<%= tahun %>">
           <input type="hidden" name="rencana_id" value="<%= tf.rencana_id %>">
-          <div class="table-wrap">
-            <table>
+          <div class="tracking-matrix-wrap">
+            <table class="tracking-matrix-table">
               <thead>
                 <tr>
-                  <th>Metrik</th>
-                  <% months.forEach(function(m) { %><th class="num"><%= m %></th><% }) %>
-                  <th class="num">Total</th>
+                  <th><%= tf.rencana_nama %></th>
+                  <% months.forEach(function(m) { %><th><%= m %></th><% }) %>
+                  <th>Total</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td><strong>RKT (Edit)</strong></td>
+                <!-- Row 1: RKT (Editable) -->
+                <tr class="tm-rkt">
+                  <td class="tm-metric-col">RKT</td>
                   <% tf.rktMonths.forEach(function(v, idx) { %>
-                    <td class="num">
-                      <input type="number" step="0.01" min="0" name="m_<%= idx + 1 %>" value="<%= v %>" class="rkt-input">
+                    <td class="tm-num" style="padding:0.16rem 0.25rem">
+                      <input type="number" step="0.01" min="0"
+                             name="m_<%= idx + 1 %>"
+                             value="<%= Math.abs(v) > 0.0001 ? v : '' %>"
+                             placeholder="-"
+                             class="rkt-matrix-input js-tm-rkt-input"
+                             data-month="<%= idx %>"
+                             oninput="recalcTrackingMatrix(this)">
                     </td>
                   <% }) %>
-                  <td class="num"><strong><%= fmtQty(tf.rktTotal) %></strong></td>
+                  <td class="tm-num js-tm-rkt-total"><%= fmtMatrixVal(tf.rktTotal, true) %></td>
                 </tr>
-                <tr>
-                  <td><strong>Realisasi</strong></td>
-                  <% tf.realMonths.forEach(function(v) { %><td class="num"><%= fmtQty(v) %></td><% }) %>
-                  <td class="num"><strong><%= fmtQty(tf.realTotal) %></strong></td>
-                </tr>
-                <tr>
-                  <td><strong>Capaian (%)</strong></td>
-                  <% tf.rktMonths.forEach(function(rv, idx) {
-                       const pct = rv > 0 ? (tf.realMonths[idx] / rv) * 100 : 0;
-                  %>
-                    <td class="num"><%= rv > 0 ? pct.toFixed(0) + '%' : '-' %></td>
+
+                <!-- Row 2: Acc. RKT -->
+                <tr class="tm-acc">
+                  <td class="tm-metric-col">Acc. RKT</td>
+                  <% tf.accRkt.forEach(function(v, idx) { %>
+                    <td class="tm-num js-tm-acc-rkt" data-month="<%= idx %>"><%= fmtMatrixVal(v, true) %></td>
                   <% }) %>
-                  <td class="num"><strong><%= tf.rktTotal > 0 ? ((tf.realTotal / tf.rktTotal) * 100).toFixed(1) + '%' : '-' %></strong></td>
+                  <td class="tm-num js-tm-acc-rkt-total"><%= fmtMatrixVal(tf.rktTotal, true) %></td>
+                </tr>
+
+                <!-- Row 3: Riil -->
+                <tr class="tm-riil">
+                  <td class="tm-metric-col">Riil</td>
+                  <% tf.realMonths.forEach(function(v) { %>
+                    <td class="tm-num"><%= fmtMatrixVal(v, true) %></td>
+                  <% }) %>
+                  <td class="tm-num"><%= fmtMatrixVal(tf.realTotal, true) %></td>
+                </tr>
+
+                <!-- Row 4: Acc. Riil -->
+                <tr class="tm-acc">
+                  <td class="tm-metric-col">Acc. Riil</td>
+                  <% tf.accReal.forEach(function(v) { %>
+                    <td class="tm-num"><%= fmtMatrixVal(v, true) %></td>
+                  <% }) %>
+                  <td class="tm-num"><%= fmtMatrixVal(tf.realTotal, true) %></td>
+                </tr>
+
+                <!-- Row 5: Selisih -->
+                <tr class="tm-selisih">
+                  <td class="tm-metric-col">Selisih</td>
+                  <% tf.selisih.forEach(function(v, idx) { %>
+                    <td class="tm-num js-tm-selisih" data-month="<%= idx %>"><%= fmtMatrixVal(v, true) %></td>
+                  <% }) %>
+                  <td class="tm-num"></td>
+                </tr>
+
+                <!-- Row 6: Acc. Selisih -->
+                <tr class="tm-acc">
+                  <td class="tm-metric-col">Acc. Selisih</td>
+                  <% tf.accSelisih.forEach(function(v, idx) { %>
+                    <td class="tm-num js-tm-acc-selisih" data-month="<%= idx %>"><%= fmtMatrixVal(v, false) %></td>
+                  <% }) %>
+                  <td class="tm-num js-tm-acc-selisih-total"><%= fmtMatrixVal(tf.totalAccSelisih, false) %></td>
+                </tr>
+
+                <!-- Row 7: % -->
+                <tr class="tm-pct">
+                  <td class="tm-metric-col tm-pct-label">%</td>
+                  <% tf.pctMonths.forEach(function(pct, idx) {
+                       const cls = pct === null ? 'tm-pct-zero' : (pct >= 90 ? 'tm-pct-ok' : 'tm-pct-low');
+                  %>
+                    <td class="tm-num js-tm-pct <%= cls %>" data-month="<%= idx %>">
+                      <%= pct === null ? '0.0%' : (pct.toFixed(1) + '%') %>
+                    </td>
+                  <% }) %>
+                  <% const totCls = tf.totalPct === null ? 'tm-pct-zero' : (tf.totalPct >= 90 ? 'tm-pct-ok' : 'tm-pct-low'); %>
+                  <td class="tm-num js-tm-pct-total <%= totCls %>">
+                    <%= tf.totalPct === null ? '0.0%' : (tf.totalPct.toFixed(1) + '%') %>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -245,11 +318,86 @@
     <% }) %>
   </div>
 
+  <script>
+    (function () {
+      function fmtM(v, zeroAsDash) {
+        var n = Number(v || 0);
+        if (!isFinite(n)) return '-';
+        if (Math.abs(n) < 0.005) return zeroAsDash ? '-' : '0';
+        var absStr = Math.abs(n - Math.round(n)) < 0.005
+          ? Math.round(Math.abs(n)).toLocaleString('en-US')
+          : Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return n < 0 ? '- ' + absStr : absStr;
+      }
+
+      function applyPctCell(el, accRkt, accReal) {
+        if (!el) return;
+        el.classList.remove('tm-pct-zero', 'tm-pct-ok', 'tm-pct-low');
+        if (accRkt <= 0.0001) {
+          el.textContent = '0.0%';
+          el.classList.add('tm-pct-zero');
+        } else {
+          var pct = (accReal / accRkt) * 100;
+          el.textContent = pct.toFixed(1) + '%';
+          el.classList.add(pct >= 90 ? 'tm-pct-ok' : 'tm-pct-low');
+        }
+      }
+
+      window.recalcTrackingMatrix = function (inputEl) {
+        var form = inputEl.closest('form.js-tracking-form');
+        if (!form) return;
+        var realMonths = [];
+        try { realMonths = JSON.parse(form.getAttribute('data-real') || '[]'); } catch (e) {}
+        if (realMonths.length !== 12) realMonths = [0,0,0,0,0,0,0,0,0,0,0,0];
+
+        var rktMonths = [];
+        form.querySelectorAll('.js-tm-rkt-input').forEach(function (inp) {
+          var idx = Number(inp.getAttribute('data-month'));
+          var val = parseFloat(inp.value || '0');
+          rktMonths[idx] = isFinite(val) && val > 0 ? val : 0;
+        });
+
+        var runRkt = 0;
+        var runReal = 0;
+        for (var i = 0; i < 12; i++) {
+          var rkt = rktMonths[i] || 0;
+          var riil = Number(realMonths[i] || 0);
+          runRkt += rkt;
+          runReal += riil;
+
+          var accRktCell = form.querySelector('.js-tm-acc-rkt[data-month="' + i + '"]');
+          if (accRktCell) accRktCell.textContent = fmtM(runRkt, true);
+
+          var selCell = form.querySelector('.js-tm-selisih[data-month="' + i + '"]');
+          if (selCell) selCell.textContent = fmtM(riil - rkt, true);
+
+          var accSelCell = form.querySelector('.js-tm-acc-selisih[data-month="' + i + '"]');
+          if (accSelCell) accSelCell.textContent = fmtM(runReal - runRkt, false);
+
+          var pctCell = form.querySelector('.js-tm-pct[data-month="' + i + '"]');
+          applyPctCell(pctCell, runRkt, runReal);
+        }
+
+        var rktTotCell = form.querySelector('.js-tm-rkt-total');
+        if (rktTotCell) rktTotCell.textContent = fmtM(runRkt, true);
+
+        var accRktTotCell = form.querySelector('.js-tm-acc-rkt-total');
+        if (accRktTotCell) accRktTotCell.textContent = fmtM(runRkt, true);
+
+        var accSelTotCell = form.querySelector('.js-tm-acc-selisih-total');
+        if (accSelTotCell) accSelTotCell.textContent = fmtM(runReal - runRkt, false);
+
+        var pctTotCell = form.querySelector('.js-tm-pct-total');
+        applyPctCell(pctTotCell, runRkt, runReal);
+      };
+    })();
+  </script>
+
 <% } else if (section === 'penggunaan_material') { %>
   <div class="surface">
     <div class="section-bar">
       <h2>Ringkasan Penggunaan Material</h2>
-      <div class="meta-inline"><span><%= fmtNum(rows.length) %> material</span></div>
+      <div class="meta-inline"><span><%= fmtNum(typeof totalCount !== 'undefined' ? totalCount : rows.length) %> material</span></div>
     </div>
     <div class="table-wrap">
       <table>
@@ -291,90 +439,174 @@
         </tbody>
       </table>
     </div>
+    <%- include('../../partials/pagination', { pagination }) %>
   </div>
 
 <% } else if (section === 'stok_rencana') { %>
   <div class="surface">
     <div class="section-bar">
-      <h2>Perbandingan Kebutuhan Rencana vs Saldo Stok</h2>
-      <div class="meta-inline"><span><%= fmtNum(rows.length) %> rencana aktif</span></div>
+      <div>
+        <h2>Laporan Stok Rencana &amp; Tracking Penerimaan Vendor</h2>
+        <div class="page-sub">Pencatatan jumlah stok diterima dari Vendor per Rencana Kerja untuk memantau kecocokan pengiriman terhadap target RKT &amp; Total Tabur.</div>
+      </div>
+      <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap">
+        <span class="text-muted" style="font-size:0.8rem"><%= fmtNum(typeof totalCount !== 'undefined' ? totalCount : rows.length) %> rencana aktif</span>
+        <a class="btn btn-sm btn-secondary" href="/gudang/admin/laporan/stok/rencana/export.xlsx?tahun=<%= tahun %>">Ekspor Excel</a>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Rencana Kerja</th>
+            <th>Rencana Kerja &amp; Ringkasan Penerimaan</th>
             <th>Material</th>
-            <th class="num">Kebutuhan RKT</th>
-            <th class="num">Kebutuhan Tabur</th>
+            <th class="num">RKT</th>
+            <th class="num">Total Tabur</th>
+            <th class="num">Stok Diterima</th>
+            <th class="num">% Diterima</th>
+            <th class="num">Sisa Pengiriman</th>
             <th class="num">Sudah Terealisasi</th>
-            <th class="num">Sisa Kebutuhan</th>
-            <th class="num">Saldo Stok Saat Ini</th>
+            <th class="num">Saldo Stok Gudang</th>
           </tr>
         </thead>
         <tbody>
           <% if (!rows.length) { %>
-            <tr><td colspan="7" class="text-muted">Belum ada data rencana kerja.</td></tr>
+            <tr><td colspan="9" class="text-muted">Belum ada data rencana kerja.</td></tr>
           <% } %>
           <% rows.forEach(function(r) { %>
             <tr>
-              <td><strong><%= r.rencana_nama %></strong></td>
+              <td>
+                <strong><%= r.rencana_nama %></strong>
+                <div class="plan-receipt-line">
+                  RKT <strong><%= fmtQty(r.total_rkt) %></strong> | Total Tabur <strong><%= fmtQty(r.total_tabur) %></strong> | Stok Diterima <strong><%= fmtQty(r.stok_diterima) %></strong> | <strong><%= r.pct_diterima.toFixed(1) %>%</strong>
+                </div>
+              </td>
               <td><%= r.material_nama %></td>
               <td class="num"><%= fmtQty(r.total_rkt) %></td>
               <td class="num"><%= fmtQty(r.total_tabur) %></td>
+              <td class="num"><strong><%= fmtQty(r.stok_diterima) %></strong> <%= r.satuan %></td>
+              <td class="num">
+                <span class="status-text <%= r.pct_diterima >= 95 ? 'status-ok' : (r.pct_diterima > 0 ? 'status-warn' : '') %>">
+                  <%= r.pct_diterima.toFixed(1) %>%
+                </span>
+              </td>
+              <td class="num"><%= fmtQty(r.sisa_pengiriman) %></td>
               <td class="num"><%= fmtQty(r.total_real) %></td>
-              <td class="num"><%= fmtQty(Math.max(0, r.total_tabur - r.total_real)) %></td>
               <td class="num"><strong><%= fmtQty(r.stok_saldo) %></strong> <%= r.satuan %></td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
+    <%- include('../../partials/pagination', { pagination }) %>
   </div>
 
 <% } else if (section === 'transaksi') { %>
-  <div class="surface">
-    <div class="section-bar">
-      <h2>Riwayat Pergerakan Barang</h2>
-      <div class="meta-inline"><span>300 catatan terbaru</span></div>
+  <% const pergerakanQs = `tahun=${encodeURIComponent(tahun)}&tanggal_awal=${encodeURIComponent(tanggal_awal || '')}&tanggal_akhir=${encodeURIComponent(tanggal_akhir || '')}&pengirim=${encodeURIComponent(pengirim || '')}&material_id=${encodeURIComponent(material_id || '')}&penerima=${encodeURIComponent(penerima || '')}`; %>
+  <div class="kpi-strip">
+    <div class="kpi-item">
+      <div class="kpi-label">Total Transaksi Pergerakan</div>
+      <div class="kpi-value"><%= fmtNum(totalCount) %></div>
+      <div class="kpi-meta">Tersaring tanpa duplikat</div>
     </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Total Kuantitas</div>
+      <div class="kpi-value"><%= fmtQty(totalQty) %></div>
+      <div class="kpi-meta">Akumulasi kuantitas sesuai filter</div>
+    </div>
+  </div>
+
+  <div class="surface">
+    <div class="section-bar" style="margin-bottom:0.75rem">
+      <div>
+        <h2>Riwayat Pergerakan Barang</h2>
+        <div class="page-sub">Menampilkan seluruh keluar-masuk barang secara tunggal (tanpa duplikat) dengan filter fleksibel dan ekspor Excel.</div>
+      </div>
+      <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap">
+        <a class="btn btn-sm btn-success" href="/gudang/admin/laporan/transaksi/export.xlsx?<%= pergerakanQs %>">Ekspor Excel</a>
+      </div>
+    </div>
+
+    <form method="get" class="filter-bar">
+      <input type="hidden" name="tahun" value="<%= tahun %>">
+      <div class="field">
+        <label>Tanggal Awal</label>
+        <input type="date" name="tanggal_awal" value="<%= tanggal_awal || '' %>">
+      </div>
+      <div class="field">
+        <label>Tanggal Akhir</label>
+        <input type="date" name="tanggal_akhir" value="<%= tanggal_akhir || '' %>">
+      </div>
+      <div class="field">
+        <label>Pengirim</label>
+        <select name="pengirim">
+          <option value="">Semua Pengirim</option>
+          <% (pengirimOptions || []).forEach(function(opt) { %>
+            <option value="<%= opt %>" <%= (pengirim || '') === opt ? 'selected' : '' %>><%= opt %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label>Material</label>
+        <select name="material_id">
+          <option value="">Semua Material</option>
+          <% (materialOptions || []).forEach(function(m) { %>
+            <option value="<%= m.id %>" <%= String(material_id || '') === String(m.id) ? 'selected' : '' %>><%= m.kode %> — <%= m.nama %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label>Penerima</label>
+        <select name="penerima">
+          <option value="">Semua Penerima</option>
+          <% (penerimaOptions || []).forEach(function(opt) { %>
+            <option value="<%= opt %>" <%= (penerima || '') === opt ? 'selected' : '' %>><%= opt %></option>
+          <% }) %>
+        </select>
+      </div>
+      <button class="btn" type="submit">Filter</button>
+      <a class="btn btn-secondary" href="/gudang/admin/laporan/transaksi/?tahun=<%= tahun %>">Reset</a>
+    </form>
+
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Waktu</th>
-            <th>SLOC</th>
-            <th>Material</th>
+            <th>Tanggal</th>
+            <th>No. Dokumen</th>
             <th>Jenis</th>
+            <th>Pengirim</th>
+            <th>Penerima</th>
+            <th>Material</th>
             <th class="num">Jumlah</th>
-            <th>Kode Transfer</th>
-            <th>Aktor</th>
+            <th>Status</th>
             <th>Keterangan</th>
           </tr>
         </thead>
         <tbody>
           <% if (!rows.length) { %>
-            <tr><td colspan="8" class="text-muted">Belum ada catatan pergerakan barang.</td></tr>
+            <tr><td colspan="9" class="text-muted">Tidak ada catatan pergerakan barang yang cocok dengan filter.</td></tr>
           <% } %>
           <% rows.forEach(function(r) { %>
             <tr>
-              <td class="mono" style="font-size:0.78rem;white-space:nowrap"><%= fmtDate(r.created_at) %></td>
-              <td class="mono"><strong><%= r.sloc_kode %></strong></td>
-              <td><%= r.material_nama %></td>
+              <td class="mono" style="font-size:0.8rem;white-space:nowrap"><%= r.tanggal_fmt %></td>
+              <td class="mono" style="font-size:0.8rem"><strong><%= r.kode_dokumen %></strong></td>
+              <td><%= r.jenis_transaksi %></td>
+              <td><%= r.pengirim %></td>
+              <td><%= r.penerima %></td>
               <td>
-                <span class="status-text <%= r.jenis === 'masuk' ? 'status-ok' : 'status-err' %>">
-                  <%= r.jenis === 'masuk' ? 'Masuk' : 'Keluar' %>
-                </span>
+                <span class="mono" style="font-size:0.78rem;color:var(--text-muted)"><%= r.material_kode %></span><br>
+                <strong><%= r.material_nama %></strong>
               </td>
-              <td class="num"><strong><%= fmtQty(r.jumlah) %></strong></td>
-              <td class="mono"><%= r.transfer_code || '-' %></td>
-              <td><%= r.actor_user_name || r.user_name %></td>
+              <td class="num"><strong><%= fmtQty(r.jumlah) %></strong> <span class="text-muted" style="font-size:0.76rem"><%= r.satuan %></span></td>
+              <td><span class="status-text <%= r.status_class %>"><%= r.status %></span></td>
               <td class="text-muted"><%= r.keterangan || '-' %></td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
+    <%- include('../../partials/pagination', { pagination }) %>
   </div>
 <% } %>
 

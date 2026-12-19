@@ -30,8 +30,7 @@ export function buildGudangNav(user: AppUser, currentPath: string, activeGroup: 
       {
         title: 'Utama',
         items: [
-          { icon: 'grid', label: 'Ringkasan', href: `${base}/`, active: activeGroup === 'dashboard' },
-          { icon: 'globe', label: 'Dashboard Publik', href: '/gudang/public-dashboard.php', active: activeGroup === 'public' || p.includes('/public-dashboard') },
+          { icon: 'grid', label: 'Ringkasan', href: `${base}/`, active: activeGroup === 'dashboard' || activeGroup === 'public' || p.includes('/public-dashboard') },
         ],
       },
       {
@@ -78,8 +77,7 @@ export function buildGudangNav(user: AppUser, currentPath: string, activeGroup: 
     {
       title: 'Utama',
       items: [
-        { icon: 'grid', label: 'Ringkasan', href: `${base}/`, active: activeGroup === 'dashboard' },
-        { icon: 'globe', label: 'Dashboard Publik', href: '/gudang/public-dashboard.php', active: activeGroup === 'public' || p.includes('/public-dashboard') },
+        { icon: 'grid', label: 'Ringkasan', href: `${base}/`, active: activeGroup === 'dashboard' || activeGroup === 'public' || p.includes('/public-dashboard') },
       ],
     },
     {

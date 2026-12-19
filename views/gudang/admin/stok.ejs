@@ -1,17 +1,55 @@
 <%- include('../../partials/gudang-header', { title: 'Stok & Persediaan', nav, user, tahun, years }) %>
 
+<%
+  function fmtAcc(v) {
+    const n = Number(v || 0);
+    if (!isFinite(n) || Math.abs(n) < 0.005) return '-';
+    const absStr = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return n < 0 ? '(' + absStr + ')' : absStr;
+  }
+  const reportQs = `tahun=${encodeURIComponent(tahun)}&jenis=${encodeURIComponent(jenis)}&q=${encodeURIComponent(q)}&month=${encodeURIComponent(month)}`;
+%>
+
 <div class="page-head">
   <div>
     <h1>Stok &amp; Persediaan (<%= tahun %>)</h1>
-    <div class="page-sub">Ringkasan saldo material per SLOC dan pencatatan mutasi stok</div>
+    <div class="page-sub">
+      Hanya menampilkan material yang memiliki stok/aktivitas &amp; SLOC berisi ·
+      <strong>MAIN CAMP</strong> (Admin SLOC <span class="mono"><%= report.mainCampSloc ? report.mainCampSloc.kode : 'RM20' %></span>) ·
+      <strong>ASIKIE</strong> (SLOC <span class="mono"><%= report.asikieSloc ? report.asikieSloc.kode : 'RM10' %></span>)
+    </div>
   </div>
   <div class="page-actions">
-    <button class="btn" type="button" onclick="var el=document.getElementById('adjStokBox');el.style.display=el.style.display==='none'?'block':'none'">Catat Masuk / Keluar Stok</button>
+    <button class="btn btn-success" type="button" onclick="toggleStokPanel('importSapBox')">Import STOK SAP</button>
+    <a class="btn btn-secondary" href="/gudang/admin/stok/export.xlsx?<%= reportQs %>">Ekspor Excel</a>
+    <button class="btn" type="button" onclick="toggleStokPanel('adjStokBox')">Catat Masuk / Keluar Stok</button>
   </div>
 </div>
 
+<!-- Drawer: Import STOK SAP -->
+<div id="importSapBox" class="surface" style="display:none">
+  <div class="section-bar" style="margin-bottom:0.65rem">
+    <div>
+      <h2>Import STOK SAP ke Kolom AWAL</h2>
+      <div class="page-sub">
+        Unggah file ekspor STOK SAP (<strong>.xlsx</strong> atau <strong>.csv</strong>). Sistem otomatis membaca halaman pertama, mendeteksi kolom <strong>Kode Material</strong> &amp; <strong>STOK SAP AWAL</strong>, lalu <strong>mengakumulasi (menjumlahkan)</strong> semua baris dengan kode material yang sama ke kolom <strong>STOK SAP — AWAL</strong>.
+      </div>
+    </div>
+    <button class="btn btn-sm btn-secondary" type="button" onclick="toggleStokPanel('importSapBox')">Tutup</button>
+  </div>
+  <form method="post" action="/gudang/admin/stok/import-sap" enctype="multipart/form-data" class="import-inline-form">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <input type="file" name="file" accept=".xlsx,.csv,.txt" required>
+    <button class="btn btn-success btn-sm" type="submit">Unggah &amp; Isi Kolom AWAL</button>
+  </form>
+</div>
+
+<!-- Drawer: Catat Masuk / Keluar Stok -->
 <div id="adjStokBox" class="surface" style="display:none">
-  <h2 style="margin-bottom:0.85rem">Input Ledger Stok Material</h2>
+  <div class="section-bar" style="margin-bottom:0.75rem">
+    <h2>Input Ledger Stok Material</h2>
+    <button class="btn btn-sm btn-secondary" type="button" onclick="toggleStokPanel('adjStokBox')">Tutup</button>
+  </div>
   <form method="post" action="/gudang/admin/stok/adjust" class="form-grid">
     <input type="hidden" name="tahun" value="<%= tahun %>">
     <div class="field"><label>Material</label>
@@ -34,7 +72,7 @@
     </div>
     <div class="field"><label>Jumlah</label><input type="number" step="0.01" min="0.01" name="jumlah" required></div>
     <div class="field"><label>Keterangan</label><input type="text" name="keterangan" placeholder="Penerimaan / Penyesuaian"></div>
-    <button class="btn btn-success" type="submit">Simpan</button>
+    <button class="btn btn-success" type="submit">Simpan Mutasi</button>
   </form>
 </div>
 
@@ -42,55 +80,253 @@
   <form method="get" class="filter-bar">
     <input type="hidden" name="tahun" value="<%= tahun %>">
     <div class="field">
-      <label>Filter SLOC</label>
-      <select name="sloc_id">
-        <option value="">Semua SLOC</option>
-        <% slocs.forEach(function(s) { %>
-          <option value="<%= s.id %>" <%= String(slocId) === String(s.id) ? 'selected' : '' %>><%= s.kode %> — <%= s.nama %></option>
+      <label>Jenis Material</label>
+      <select name="jenis">
+        <option value="">Semua Jenis</option>
+        <% jenisList.forEach(function(j) { %>
+          <option value="<%= j.nama %>" <%= jenis.toUpperCase() === String(j.nama).toUpperCase() ? 'selected' : '' %>><%= j.nama %></option>
         <% }) %>
       </select>
     </div>
     <div class="field">
-      <label>Cari Material</label>
+      <label>Bulan Realisasi (Opsional)</label>
+      <input type="month" name="month" value="<%= month %>">
+    </div>
+    <div class="field">
+      <label>Cari Kode / Nama Bahan</label>
       <input type="text" name="q" value="<%= q %>" placeholder="Kode atau nama material...">
     </div>
-    <button class="btn" type="submit">Filter</button>
+    <button class="btn" type="submit">Terapkan</button>
     <a class="btn btn-secondary" href="/gudang/admin/stok/?tahun=<%= tahun %>">Reset</a>
   </form>
 
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>SLOC</th>
-          <th>Kode Material</th>
-          <th>Nama Material</th>
-          <th>Jenis</th>
-          <th class="num">Total Masuk</th>
-          <th class="num">Total Keluar</th>
-          <th class="num">Saldo Akhir</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% if (!rows.length) { %>
-          <tr><td colspan="7" class="text-muted">Belum ada mutasi stok yang cocok dengan filter.</td></tr>
-        <% } %>
-        <% rows.forEach(function(r) { %>
+  <form method="post" action="/gudang/admin/stok/save-report" id="stokReportForm">
+    <input type="hidden" name="tahun" value="<%= tahun %>">
+    <input type="hidden" name="return_qs" value="<%= reportQs %>">
+
+    <div class="section-bar" style="margin-bottom:0.65rem">
+      <div class="meta-inline">
+        <span><strong><%= fmtNum(report.totalMaterialCount || report.rows.length) %></strong> bahan terdaftar</span>
+        <span>·</span>
+        <span><strong><%= report.userColumns.length %></strong> gudang pengguna</span>
+        <span>·</span>
+        <span>Edit kolom <strong>AWAL</strong>, <strong>DI PINJAM</strong>, <strong>PINJAM</strong>, <strong>STOK IN</strong>, atau <strong>KETERANGAN</strong> lalu klik Simpan</span>
+      </div>
+      <button class="btn btn-sm btn-success" type="submit">Simpan Perubahan Laporan</button>
+    </div>
+
+    <div class="stok-report-wrap">
+      <table class="stok-report-table" id="stokReportTable">
+        <thead>
           <tr>
-            <td><strong class="mono"><%= r.sloc_kode %></strong> <span class="text-muted"><%= r.sloc_nama %></span></td>
-            <td class="mono"><%= r.material_kode %></td>
-            <td><strong><%= r.material_nama %></strong></td>
-            <td class="text-muted"><%= r.material_jenis || '-' %></td>
-            <td class="num"><%= fmtQty(r.masuk) %></td>
-            <td class="num"><%= fmtQty(r.keluar) %></td>
-            <td class="num">
-              <strong class="<%= r.saldo < 0 ? 'status-err' : '' %>"><%= fmtQty(r.saldo) %></strong> <%= r.satuan %>
-            </td>
+            <th rowspan="2" style="width:36px">No</th>
+            <th rowspan="2" style="min-width:105px">KODE</th>
+            <th rowspan="2" style="min-width:190px">NAMA BAHAN</th>
+            <th rowspan="2" style="width:48px">STN</th>
+            <% if (report.userColumns.length > 0) { %>
+              <th colspan="<%= report.userColumns.length %>">STOK GUDANG</th>
+            <% } %>
+            <th rowspan="2" style="min-width:74px">TOTAL</th>
+            <th rowspan="2" style="min-width:86px" title="Admin — SLOC <%= report.mainCampSloc ? report.mainCampSloc.kode : 'RM20' %>">MAIN CAMP</th>
+            <th rowspan="2" style="min-width:84px">ACTUAL</th>
+            <th rowspan="2" style="min-width:78px">REALISASI</th>
+            <th rowspan="2" style="min-width:90px">GRAND<br>TOTAL</th>
+            <th colspan="2">STOK SAP</th>
+            <th colspan="6">SELISIH STOK FISIK</th>
+            <th rowspan="2" style="min-width:155px">KETERANGAN</th>
           </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
+          <tr>
+            <% report.userColumns.forEach(function(uc) { %>
+              <th style="min-width:56px" title="<%= uc.username %> (SLOC <%= uc.sloc_kode %>)"><%= uc.label %></th>
+            <% }) %>
+            <th style="min-width:84px">AWAL</th>
+            <th style="min-width:84px">STOK AKHIR</th>
+            <th style="min-width:70px">SKPB<br>BELUM</th>
+            <th style="min-width:70px" title="SLOC <%= report.asikieSloc ? report.asikieSloc.kode : 'RM10' %>">ASIKIE</th>
+            <th style="min-width:76px">DI<br>PINJAM</th>
+            <th style="min-width:70px">PINJAM</th>
+            <th style="min-width:70px">STOK IN</th>
+            <th style="min-width:78px">(+/-)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!report.rows.length) { %>
+            <tr>
+              <td colspan="<%= 17 + report.userColumns.length %>" style="text-align:center;padding:1.25rem;color:var(--text-muted)">
+                Tidak ada material yang cocok dengan filter.
+              </td>
+            </tr>
+          <% } %>
+          <% report.rows.forEach(function(r) { %>
+            <tr class="stok-data-row"
+                data-mid="<%= r.material_id %>"
+                data-actual="<%= r.actual %>"
+                data-asikie="<%= r.asikie %>">
+              <td class="col-center">
+                <%= r.no %>
+                <input type="hidden" name="material_id" value="<%= r.material_id %>">
+              </td>
+              <td class="mono"><%= r.kode %></td>
+              <td class="col-left"><%= r.nama %></td>
+              <td class="col-center"><%= r.satuan || '-' %></td>
+
+              <% r.userVals.forEach(function(v) { %>
+                <td class="col-num"><%= fmtAcc(v) %></td>
+              <% }) %>
+
+              <td class="col-num"><strong><%= fmtAcc(r.total_gudang) %></strong></td>
+              <td class="col-num"><%= fmtAcc(r.main_camp) %></td>
+              <td class="col-num"><strong><%= fmtAcc(r.actual) %></strong></td>
+              <td class="col-num"><%= fmtAcc(r.realisasi) %></td>
+              <td class="col-num js-grand-total"><strong><%= fmtAcc(r.grand_total) %></strong></td>
+
+              <td class="col-num" style="padding:0.15rem">
+                <input type="number" step="0.01" class="stok-cell-input js-sap-awal"
+                       name="sap_awal_<%= r.material_id %>"
+                       value="<%= Math.abs(r.sap_awal) > 0.0001 ? r.sap_awal : '' %>"
+                       placeholder="-"
+                       oninput="recalcStokRow(this)">
+              </td>
+              <td class="col-num js-sap-akhir"><%= fmtAcc(r.sap_akhir) %></td>
+
+              <td class="col-num"><%= fmtAcc(r.skpb_belum) %></td>
+              <td class="col-num"><%= fmtAcc(r.asikie) %></td>
+              <td class="col-num" style="padding:0.15rem">
+                <input type="number" step="0.01" class="stok-cell-input js-dipinjam"
+                       name="dipinjam_<%= r.material_id %>"
+                       value="<%= Math.abs(r.dipinjam) > 0.0001 ? r.dipinjam : '' %>"
+                       placeholder="-"
+                       oninput="recalcStokRow(this)">
+              </td>
+              <td class="col-num" style="padding:0.15rem">
+                <input type="number" step="0.01" class="stok-cell-input js-pinjam"
+                       name="pinjam_<%= r.material_id %>"
+                       value="<%= Math.abs(r.pinjam) > 0.0001 ? r.pinjam : '' %>"
+                       placeholder="-"
+                       oninput="recalcStokRow(this)">
+              </td>
+              <td class="col-num" style="padding:0.15rem">
+                <input type="number" step="0.01" class="stok-cell-input js-stok-in"
+                       name="stok_in_<%= r.material_id %>"
+                       value="<%= Math.abs(r.stok_in) > 0.0001 ? r.stok_in : '' %>"
+                       placeholder="-"
+                       oninput="recalcStokRow(this)">
+              </td>
+              <td class="col-num js-selisih <%= r.selisih < -0.005 ? 'val-neg' : '' %>">
+                <%= fmtAcc(r.selisih) %>
+              </td>
+              <td class="col-left" style="padding:0.15rem 0.25rem">
+                <input type="text" class="stok-ket-input"
+                       name="ket_<%= r.material_id %>"
+                       value="<%= r.keterangan || '' %>"
+                       placeholder="">
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+        <% if (report.rows.length) { %>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="col-center">TOTAL</td>
+              <% report.totals.userVals.forEach(function(v) { %>
+                <td class="col-num"><%= fmtAcc(v) %></td>
+              <% }) %>
+              <td class="col-num"><%= fmtAcc(report.totals.total_gudang) %></td>
+              <td class="col-num"><%= fmtAcc(report.totals.main_camp) %></td>
+              <td class="col-num"><%= fmtAcc(report.totals.actual) %></td>
+              <td class="col-num"><%= fmtAcc(report.totals.realisasi) %></td>
+              <td class="col-num" id="totGrandTotal"><%= fmtAcc(report.totals.grand_total) %></td>
+              <td class="col-num" id="totSapAwal"><%= fmtAcc(report.totals.sap_awal) %></td>
+              <td class="col-num" id="totSapAkhir"><%= fmtAcc(report.totals.sap_akhir) %></td>
+              <td class="col-num"><%= fmtAcc(report.totals.skpb_belum) %></td>
+              <td class="col-num"><%= fmtAcc(report.totals.asikie) %></td>
+              <td class="col-num" id="totDipinjam"><%= fmtAcc(report.totals.dipinjam) %></td>
+              <td class="col-num" id="totPinjam"><%= fmtAcc(report.totals.pinjam) %></td>
+              <td class="col-num" id="totStokIn"><%= fmtAcc(report.totals.stok_in) %></td>
+              <td class="col-num <%= report.totals.selisih < -0.005 ? 'val-neg' : '' %>" id="totSelisih"><%= fmtAcc(report.totals.selisih) %></td>
+              <td></td>
+            </tr>
+          </tfoot>
+        <% } %>
+      </table>
+    </div>
+  </form>
+  <%- include('../../partials/pagination', { pagination }) %>
 </div>
+
+<script>
+  function toggleStokPanel(id) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function fmtAccJs(v) {
+    var n = Number(v || 0);
+    if (!isFinite(n) || Math.abs(n) < 0.005) return '-';
+    var absStr = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return n < 0 ? '(' + absStr + ')' : absStr;
+  }
+
+  function recalcStokRow(inputEl) {
+    var tr = inputEl.closest('tr.stok-data-row');
+    if (!tr) return;
+    var actual = parseFloat(tr.getAttribute('data-actual') || '0') || 0;
+    var asikie = parseFloat(tr.getAttribute('data-asikie') || '0') || 0;
+    var sapAwal = parseFloat((tr.querySelector('.js-sap-awal') || {}).value || '0') || 0;
+    var dipinjam = parseFloat((tr.querySelector('.js-dipinjam') || {}).value || '0') || 0;
+    var pinjam = parseFloat((tr.querySelector('.js-pinjam') || {}).value || '0') || 0;
+    var stokIn = parseFloat((tr.querySelector('.js-stok-in') || {}).value || '0') || 0;
+
+    var grandTotal = actual + asikie + dipinjam - pinjam + stokIn;
+    var sapAkhir = sapAwal;
+    var selisih = grandTotal - sapAkhir;
+
+    var gtCell = tr.querySelector('.js-grand-total');
+    if (gtCell) gtCell.innerHTML = '<strong>' + fmtAccJs(grandTotal) + '</strong>';
+    var saCell = tr.querySelector('.js-sap-akhir');
+    if (saCell) saCell.textContent = fmtAccJs(sapAkhir);
+    var selCell = tr.querySelector('.js-selisih');
+    if (selCell) {
+      selCell.textContent = fmtAccJs(selisih);
+      selCell.classList.toggle('val-neg', selisih < -0.005);
+    }
+
+    recalcStokTotals();
+  }
+
+  function recalcStokTotals() {
+    var totGt = 0, totSap = 0, totDip = 0, totPin = 0, totIn = 0, totSel = 0;
+    document.querySelectorAll('#stokReportTable tr.stok-data-row').forEach(function (tr) {
+      var actual = parseFloat(tr.getAttribute('data-actual') || '0') || 0;
+      var asikie = parseFloat(tr.getAttribute('data-asikie') || '0') || 0;
+      var sapAwal = parseFloat((tr.querySelector('.js-sap-awal') || {}).value || '0') || 0;
+      var dipinjam = parseFloat((tr.querySelector('.js-dipinjam') || {}).value || '0') || 0;
+      var pinjam = parseFloat((tr.querySelector('.js-pinjam') || {}).value || '0') || 0;
+      var stokIn = parseFloat((tr.querySelector('.js-stok-in') || {}).value || '0') || 0;
+      var gt = actual + asikie + dipinjam - pinjam + stokIn;
+      totGt += gt;
+      totSap += sapAwal;
+      totDip += dipinjam;
+      totPin += pinjam;
+      totIn += stokIn;
+      totSel += (gt - sapAwal);
+    });
+    var setText = function (id, val) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = fmtAccJs(val);
+    };
+    setText('totGrandTotal', totGt);
+    setText('totSapAwal', totSap);
+    setText('totSapAkhir', totSap);
+    setText('totDipinjam', totDip);
+    setText('totPinjam', totPin);
+    setText('totStokIn', totIn);
+    var selTotEl = document.getElementById('totSelisih');
+    if (selTotEl) {
+      selTotEl.textContent = fmtAccJs(totSel);
+      selTotEl.classList.toggle('val-neg', totSel < -0.005);
+    }
+  }
+</script>
 
 <%- include('../../partials/gudang-footer') %>

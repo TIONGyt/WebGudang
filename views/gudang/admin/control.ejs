@@ -7,14 +7,6 @@
   </div>
 </div>
 
-<div class="segmented-tabs" style="margin-bottom:1.1rem">
-  <a class="<%= section === 'user' ? 'active' : '' %>" href="/gudang/admin/control/user/">Pengguna</a>
-  <a class="<%= section === 'database' ? 'active' : '' %>" href="/gudang/admin/control/database/">Basis Data</a>
-  <a class="<%= section === 'backup' ? 'active' : '' %>" href="/gudang/admin/control/backup/">Cadangan Data</a>
-  <a class="<%= section === 'arsip' ? 'active' : '' %>" href="/gudang/admin/control/arsip/">Arsip Tahun</a>
-  <a class="<%= section === 'konfigurasi' ? 'active' : '' %>" href="/gudang/admin/control/konfigurasi/">Konfigurasi</a>
-</div>
-
 <div class="surface">
   <% if (section === 'user') { %>
     <div class="section-bar">

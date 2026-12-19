@@ -161,9 +161,13 @@ app.get('/logout.php', (req, res) => {
   });
 });
 
-// Public read-only Gudang dashboard (integrated with app sidebar when logged in)
+// Public read-only Gudang dashboard (guests see read-only public dashboard; logged-in users go to unified Ringkasan)
 app.get(['/gudang/public-dashboard.php', '/gudang/public-dashboard'], (req, res) => {
   const user = currentUser(req);
+  if (user && String(req.query.preview || '') !== 'guest') {
+    const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    return res.redirect(`${getHomeUrl(user)}${qs}`);
+  }
   const tahun = resolveTahun(req.query.tahun || req.session?.tahun);
   if (req.session) req.session.tahun = tahun;
   const from = typeof req.query.from === 'string' ? req.query.from : undefined;
@@ -175,12 +179,12 @@ app.get(['/gudang/public-dashboard.php', '/gudang/public-dashboard'], (req, res)
     onlySelectedPlans: true,
   });
   res.render('gudang/public-dashboard', {
-    user,
+    user: null,
     tahun,
-    nav: user ? buildGudangNav(user, req.originalUrl, 'public') : [],
-    flashSuccess: user ? popFlash(req, 'success') : '',
-    flashError: user ? popFlash(req, 'error') : '',
-    homeUrl: user ? getHomeUrl(user) : '/',
+    nav: [],
+    flashSuccess: '',
+    flashError: '',
+    homeUrl: '/',
     years: availableYears(),
     data,
     fmtNum,
